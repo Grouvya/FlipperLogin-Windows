@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RollForward>Major</RollForward>
+    <AssemblyName>FlipperLogin.Core</AssemblyName>
+    <RootNamespace>FlipperLogin.Core</RootNamespace>
+    <Version>1.2.3</Version>
+    <Company>Grouvya</Company>
+    <Product>Flipper Login</Product>
+  </PropertyGroup>
+
+</Project>
