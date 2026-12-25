@@ -1,0 +1,35 @@
+<Window x:Class="FlipperLogin.App.Views.TestAuthDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Live Cryptographic U2F Test"
+        Icon="/Assets/flipper-login.ico"
+        Width="440" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <StackPanel Margin="22">
+        <TextBlock Text="Live Cryptographic Login Test" FontSize="18" FontWeight="Bold" Margin="0,0,0,6"/>
+        <TextBlock Text="Sends a fresh 32-byte challenge to your Flipper Zero and verifies the ECDSA P-256 signature against your stored public key."
+                   TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,16"/>
+
+        <Border x:Name="ResultCard"
+                CornerRadius="10" Padding="14,12"
+                Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="1"
+                Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock x:Name="ResultTitle" Text="Waiting for Flipper Zero..." FontWeight="Bold" FontSize="14"/>
+                <TextBlock x:Name="ResultDetail"
+                           Text="Press OK on your Flipper Zero when prompted..."
+                           TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="RetryBtn" Content="Test Again" Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0" Click="RetryBtn_Click" Visibility="Collapsed"/>
+            <Button x:Name="CloseBtn" Content="Close" Style="{DynamicResource FlipperAccentButton}" Click="CloseBtn_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
