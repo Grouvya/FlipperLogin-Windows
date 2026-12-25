@@ -1,0 +1,44 @@
+<Window x:Class="FlipperLogin.App.Views.RegisterDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Register Flipper Zero"
+        Icon="/Assets/flipper-login.ico"
+        Width="440" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <StackPanel Margin="22">
+        <TextBlock Text="Register Flipper Zero Key" FontSize="18" FontWeight="Bold" Margin="0,0,0,6"/>
+        <TextBlock Text="Only the FIDO U2F public key is stored on Windows. Your private key never leaves your Flipper Zero."
+                   TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,16"/>
+
+        <TextBlock Text="Device Label" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <TextBox x:Name="LabelInput"
+                 Padding="10,8" FontSize="13"
+                 Background="{DynamicResource InputBgBrush}"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 BorderBrush="{DynamicResource CardBorderBrush}"
+                 CaretBrush="{DynamicResource FlipperOrangeBrush}"
+                 Margin="0,0,0,14"/>
+
+        <Border x:Name="StatusBanner"
+                CornerRadius="10" Padding="12,10"
+                Background="{DynamicResource FlipperOrangeSoftBrush}"
+                BorderBrush="{DynamicResource FlipperOrangeBorderBrush}"
+                BorderThickness="1"
+                Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock x:Name="StatusTitle" Text="Ready to Register" FontWeight="SemiBold" FontSize="13"/>
+                <TextBlock x:Name="StatusMessage"
+                           Text="Make sure Apps → USB → U2F is open on your Flipper Zero, then click Register and press OK on your Flipper."
+                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelBtn" Content="Cancel" Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0" Click="CancelBtn_Click"/>
+            <Button x:Name="RegisterBtn" Content="Register &amp; Press OK" Style="{DynamicResource FlipperAccentButton}" Click="RegisterBtn_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
