@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RollForward>Major</RollForward>
+    <AssemblyName>FlipperLogin</AssemblyName>
+    <RootNamespace>FlipperLogin.App</RootNamespace>
+    <Version>1.2.3</Version>
+    <Company>Grouvya</Company>
+    <Product>Flipper Login</Product>
+    <ApplicationIcon>Assets\flipper-login.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FlipperLogin.Core\FlipperLogin.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\..\icon.png" Link="Assets\icon.png" />
+    <Resource Include="Assets\flipper-login.ico" />
+  </ItemGroup>
+
+</Project>
