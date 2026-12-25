@@ -80,17 +80,17 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ----------------------------------------------------------------------------
-# 3. Build WPF Desktop App & Bundle Native DLL
+# 3. Publish Self-Contained WPF Desktop App (.NET Runtime included) & Bundle Native DLL
 # ----------------------------------------------------------------------------
-Write-Host "`n[3/4] Building FlipperLogin.exe (WPF + System Tray)..." -ForegroundColor Cyan
+Write-Host "`n[3/4] Publishing self-contained FlipperLogin.exe (WPF + System Tray + .NET Runtime)..." -ForegroundColor Cyan
 $appProj = Join-Path $winRoot "src\FlipperLogin.App\FlipperLogin.App.csproj"
-dotnet build $appProj -c $Configuration -o $distApp -p:RestoreConfigFile="$nugetCfg" -p:UseSharedCompilation=false
+dotnet publish $appProj -c $Configuration -r win-x64 --self-contained true -o $distApp -p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) {
-    throw "Failed to build FlipperLogin.App (exit code $LASTEXITCODE)."
+    throw "Failed to publish FlipperLogin.App (exit code $LASTEXITCODE)."
 }
 
 Copy-Item -Path $dllPath -Destination (Join-Path $distApp "FlipperCredentialProvider.dll") -Force
-Write-Host "  Bundled FlipperLogin.exe + FlipperCredentialProvider.dll into $distApp" -ForegroundColor Green
+Write-Host "  Bundled self-contained FlipperLogin.exe + .NET runtime + FlipperCredentialProvider.dll into $distApp" -ForegroundColor Green
 
 # ----------------------------------------------------------------------------
 # 4. Build Inno Setup Installer (if Inno Setup is installed)
