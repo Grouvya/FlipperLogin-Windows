@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBgBrush" Color="#F6F6F6"/>
+    <SolidColorBrush x:Key="HeaderBgBrush" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="CardBgBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardHoverBrush" Color="#F2F2F2"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#E2E2E2"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#EAEAEA"/>
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1E1E1E"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#666666"/>
+
+    <SolidColorBrush x:Key="FlipperOrangeBrush" Color="#FF8200"/>
+    <SolidColorBrush x:Key="FlipperOrangeHoverBrush" Color="#E67300"/>
+    <SolidColorBrush x:Key="FlipperOrangeSoftBrush" Color="#24FF8200"/>
+    <SolidColorBrush x:Key="FlipperOrangeBorderBrush" Color="#99FF8200"/>
+
+    <SolidColorBrush x:Key="ReadyGreenBrush" Color="#26A269"/>
+    <SolidColorBrush x:Key="ReadyGreenSoftBrush" Color="#242EC27E"/>
+    <SolidColorBrush x:Key="ReadyGreenBorderBrush" Color="#8C2EC27E"/>
+
+    <SolidColorBrush x:Key="OfflineSoftBrush" Color="#16000000"/>
+    <SolidColorBrush x:Key="DangerRedBrush" Color="#C01C28"/>
+    <SolidColorBrush x:Key="DangerSoftBrush" Color="#1CC01C28"/>
+    <SolidColorBrush x:Key="WarningYellowBrush" Color="#B87D00"/>
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#22E5A50A"/>
+
+    <SolidColorBrush x:Key="SecondaryBtnBgBrush" Color="#EBEBEB"/>
+    <SolidColorBrush x:Key="SecondaryBtnHoverBrush" Color="#DFDFDF"/>
+    <SolidColorBrush x:Key="KbdBgBrush" Color="#EFEFEF"/>
+    <SolidColorBrush x:Key="KbdBorderBrush" Color="#D4D4D4"/>
+    <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SwitchOffTrackBrush" Color="#C4C4C4"/>
+</ResourceDictionary>
