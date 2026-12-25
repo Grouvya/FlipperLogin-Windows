@@ -1,0 +1,331 @@
+<Window x:Class="FlipperLogin.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Flipper Login"
+        Icon="/Assets/flipper-login.ico"
+        Width="680" Height="780"
+        MinWidth="580" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top Header Bar -->
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0" x:Name="RefreshBtn" Content="⟳" FontSize="16" ToolTip="Refresh USB &amp; system state"
+                        Style="{DynamicResource SecondaryButton}" Padding="10,4" Click="RefreshBtn_Click"/>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Flipper Login" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Border x:Name="AdminBadge" CornerRadius="999" Padding="8,2" Margin="10,0,0,0"
+                            Background="{DynamicResource ReadyGreenSoftBrush}" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock Text="Admin" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource ReadyGreenBrush}"/>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="ElevateHeaderBtn" Content="Run as Admin" Style="{DynamicResource SecondaryButton}"
+                            Padding="10,5" FontSize="12" Margin="0,0,8,0" Click="ElevateBtn_Click" Visibility="Collapsed"/>
+                    <Button x:Name="MenuBtn" Content="☰" FontSize="15" Style="{DynamicResource SecondaryButton}"
+                            Padding="10,4" Click="MenuBtn_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="AppMenu">
+                                <MenuItem Header="Appearance">
+                                    <MenuItem x:Name="ThemeSystemItem" Header="System Default" IsCheckable="True" Click="Theme_Click" Tag="system"/>
+                                    <MenuItem x:Name="ThemeDarkItem" Header="Dark" IsCheckable="True" Click="Theme_Click" Tag="dark"/>
+                                    <MenuItem x:Name="ThemeLightItem" Header="Light" IsCheckable="True" Click="Theme_Click" Tag="light"/>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Header="Lock Screen Now" Click="LockNow_Click"/>
+                                <MenuItem Header="Windows Login Inspector &amp; Recovery..." Click="Diagnostics_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Restore Default Windows Login..." Click="RestoreDefault_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Quit Flipper Login" Click="QuitMenu_Click"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Scrollable Content -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18,24,24">
+            <StackPanel MaxWidth="620">
+
+                <!-- Admin Notice Banner (when not elevated) -->
+                <Border x:Name="AdminNoticeBanner" CornerRadius="12" Padding="14,12" Margin="0,0,0,14"
+                        Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource FlipperOrangeBorderBrush}" BorderThickness="1"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                            <TextBlock Text="Administrator Privileges Recommended" FontWeight="Bold" FontSize="13"/>
+                            <TextBlock Text="Windows 10/11 requires Administrator mode to talk directly to FIDO U2F HID devices and configure Windows Lock Screen login."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Restart as Admin" Style="{DynamicResource FlipperAccentButton}"
+                                VerticalAlignment="Center" Click="ElevateBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Hero Flipper Status Card -->
+                <Border x:Name="HeroCard" CornerRadius="14" Padding="18,16" Margin="0,0,0,22"
+                        Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Flipper Icon Badge -->
+                            <Border Grid.Column="0" Width="52" Height="52" CornerRadius="12"
+                                    Background="{DynamicResource FlipperOrangeSoftBrush}" Margin="0,0,14,0" VerticalAlignment="Center">
+                                <Image Source="/Assets/icon.png" Width="36" Height="36" Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+
+                            <!-- Title & Subtitle -->
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="HeroTitle" Text="Flipper Zero" FontSize="19" FontWeight="Bold"/>
+                                <TextBlock x:Name="HeroSubtitle" Text="Plug in your Flipper Zero via USB-C to get started."
+                                           FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <!-- Status Pill -->
+                            <Border x:Name="StatusPill" Grid.Column="2" CornerRadius="999" Padding="12,5" VerticalAlignment="Top"
+                                    Background="{DynamicResource OfflineSoftBrush}">
+                                <TextBlock x:Name="StatusPillText" Text="Disconnected" FontSize="12" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- Inline Apps -> USB -> U2F Guidance (visible in Normal USB mode) -->
+                        <StackPanel x:Name="UsbGuidancePanel" Orientation="Horizontal" Margin="0,14,0,0" Visibility="Collapsed" VerticalAlignment="Center">
+                            <TextBlock Text="On Flipper Zero:" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Border CornerRadius="6" Padding="8,2" Background="{DynamicResource KbdBgBrush}" BorderBrush="{DynamicResource KbdBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="Apps" FontSize="12" FontWeight="Bold"/>
+                            </Border>
+                            <TextBlock Text=" → " Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <Border CornerRadius="6" Padding="8,2" Background="{DynamicResource KbdBgBrush}" BorderBrush="{DynamicResource KbdBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="USB" FontSize="12" FontWeight="Bold"/>
+                            </Border>
+                            <TextBlock Text=" → " Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <Border CornerRadius="6" Padding="8,2" Background="{DynamicResource KbdBgBrush}" BorderBrush="{DynamicResource KbdBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="U2F" FontSize="12" FontWeight="Bold"/>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Section 1: Registered Flipper Zero Keys -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="1. Registered Flipper Zero Keys" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="Only public keys are stored on Windows. Your private cryptographic key never leaves the Flipper Zero."
+                                   TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TestLoginBtn" Content="Test Login" Style="{DynamicResource SecondaryButton}"
+                                Margin="0,0,8,0" Click="TestLoginBtn_Click"/>
+                        <Button x:Name="RegisterBtn" Content="Register Flipper" Style="{DynamicResource FlipperAccentButton}"
+                                Click="RegisterBtn_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Keys List Card -->
+                <Border CornerRadius="12" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Margin="0,0,0,22">
+                    <StackPanel x:Name="KeysListPanel"/>
+                </Border>
+
+                <!-- Section 2: Windows Login Integration -->
+                <StackPanel Margin="0,0,0,10">
+                    <TextBlock Text="2. Windows Login Integration" FontSize="15" FontWeight="Bold"/>
+                    <TextBlock Text="Choose where pressing OK on your Flipper Zero can sign you into Windows."
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Border CornerRadius="12" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Margin="0,0,0,18">
+                    <StackPanel>
+
+                        <!-- Authentication Mode Row -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Authentication Mode" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="AuthModeSubtitle" Text="Press OK on Flipper Zero to unlock; Windows Password/PIN remains available as fallback."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <ComboBox x:Name="AuthModeCombo" Grid.Column="1" Width="195" VerticalAlignment="Center"
+                                      SelectionChanged="AuthModeCombo_SelectionChanged">
+                                <ComboBoxItem Content="Passwordless (Fallback)" Tag="passwordless"/>
+                                <ComboBoxItem Content="Flipper Only (Standalone)" Tag="standalone"/>
+                                <ComboBoxItem Content="Two-Factor (2FA)" Tag="two_factor"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Windows Account Password Link Row -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Windows Account Credential (DPAPI Vault)" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="VaultStatusSubtitle" Text="Not linked yet — required for Passwordless &amp; Standalone modes."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="LinkAccountBtn" Content="Link Password" Style="{DynamicResource SecondaryButton}"
+                                    VerticalAlignment="Center" Click="LinkAccountBtn_Click"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Lock Screen on Unplug -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Lock Screen on Unplug" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="UnplugSubtitle" Text="Automatically locks Windows 2.5s after unplugging your Flipper Zero (debounced)."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="LockOnUnplugToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="SettingsToggle_Changed" Unchecked="SettingsToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Windows Sign-in Screen (Logon) -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border CornerRadius="999" Padding="8,2" Margin="0,0,8,0" Background="{DynamicResource FlipperOrangeSoftBrush}" VerticalAlignment="Center">
+                                        <TextBlock Text="Recommended" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource FlipperOrangeBrush}"/>
+                                    </Border>
+                                    <TextBlock Text="Windows Sign-in Screen (Logon)" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="Sign in to Windows after boot or sign-out with your Flipper Zero."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="EnableLogonToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="AuthToggle_Changed" Unchecked="AuthToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Windows Lock Screen (Unlock) -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border CornerRadius="999" Padding="8,2" Margin="0,0,8,0" Background="{DynamicResource FlipperOrangeSoftBrush}" VerticalAlignment="Center">
+                                        <TextBlock Text="Recommended" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource FlipperOrangeBrush}"/>
+                                    </Border>
+                                    <TextBlock Text="Windows Lock Screen (Win+L Unlock)" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="Unlock your locked Windows desktop with your Flipper Zero."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="EnableUnlockToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="AuthToggle_Changed" Unchecked="AuthToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- UAC / Admin Prompts -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Admin Elevation Prompts (UAC / CredUI)" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="Offer Flipper Login inside Windows UAC &amp; credential dialogs."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="EnableUacToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="AuthToggle_Changed" Unchecked="AuthToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Start with Windows in System Tray -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Start with Windows (System Tray Companion)" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="Keep live Flipper indicator and Lock-on-Unplug running in your taskbar tray."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="StartWithWindowsToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="StartWithWindowsToggle_Changed" Unchecked="StartWithWindowsToggle_Changed"/>
+                        </Grid>
+
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Bottom Apply Changes Bar -->
+        <Border x:Name="ApplyBar" Grid.Row="2" Background="{DynamicResource HeaderBgBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                Padding="20,12" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="You have unsaved Windows Login changes." VerticalAlignment="Center"
+                           FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Content="Discard" Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0" Click="DiscardBtn_Click"/>
+                    <Button Content="Apply Changes" Style="{DynamicResource FlipperAccentButton}" Click="ApplyBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
