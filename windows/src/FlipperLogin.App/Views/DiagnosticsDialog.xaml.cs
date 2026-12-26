@@ -8,15 +8,24 @@ namespace FlipperLogin.App.Views;
 
 public partial class DiagnosticsDialog : Window
 {
+    private readonly SystemSnapshot _snap;
+
     public DiagnosticsDialog(SystemSnapshot snap)
     {
         InitializeComponent();
+        _snap = snap;
         SourceInitialized += (_, _) => App.ApplyWindowTitleBarTheme(this, App.IsCurrentlyDark);
+        RenderDiagnostics();
+    }
 
+    private void RenderDiagnostics()
+    {
+        var snap = _snap;
         var sb = new StringBuilder();
         sb.AppendLine($"Flipper Login for Windows v{AppConstants.AppVersion}");
         sb.AppendLine($"Account:               {snap.Domain}\\{snap.Username}");
         sb.AppendLine($"Administrator Mode:    {(snap.IsElevated ? "Yes (Elevated)" : "No (Standard User)")}");
+        sb.AppendLine($"Package Type:          {(CredentialProviderRegistrar.IsRunningAsMsix() ? "MSIX (Microsoft Store)" : "Desktop / Unpackaged")}");
         sb.AppendLine($"Provider DLL Present:  {(snap.ProviderDllPresent ? "Yes" : "Missing")}");
         sb.AppendLine($"System32 DLL Path:     {CredentialProviderRegistrar.SystemDllPath}");
         sb.AppendLine($"Provider Registered:   {(snap.ProviderRegistered ? "Yes" : "No")}");
@@ -45,8 +54,8 @@ public partial class DiagnosticsDialog : Window
             {
                 var lines = System.IO.File.ReadAllLines(providerLog);
                 sb.AppendLine();
-                sb.AppendLine("Recent Credential Provider Log:");
-                foreach (var line in lines.TakeLast(15))
+                sb.AppendLine("Recent Credential Provider Audit Log (provider.log):");
+                foreach (var line in lines.TakeLast(25))
                     sb.AppendLine("  " + line);
             }
             catch { /* ignore */ }
@@ -63,6 +72,26 @@ public partial class DiagnosticsDialog : Window
             "Flipper Login",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private void ClearLog_Click(object sender, RoutedEventArgs e)
+    {
+        string providerLog = System.IO.Path.Combine(AppConstants.ProgramDataDir, "provider.log");
+        string oldLog = System.IO.Path.Combine(AppConstants.ProgramDataDir, "provider.log.old");
+        try
+        {
+            if (System.IO.File.Exists(providerLog)) System.IO.File.Delete(providerLog);
+            if (System.IO.File.Exists(oldLog)) System.IO.File.Delete(oldLog);
+            RenderDiagnostics();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                $"Could not clear log (try running as Administrator): {ex.Message}",
+                "Flipper Login",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

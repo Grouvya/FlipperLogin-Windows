@@ -133,6 +133,15 @@ public sealed class FlipperLoginBackend
 
         if (result.Success && result.MatchedKey is not null)
         {
+            if (result.MatchedKey.Counter > 0 && result.NewCounter <= result.MatchedKey.Counter)
+            {
+                return new U2fAuthenticationResult(
+                    false,
+                    result.MatchedKey,
+                    result.NewCounter,
+                    $"Security warning: U2F counter rollback detected (received {result.NewCounter}, expected > {result.MatchedKey.Counter}).");
+            }
+
             try
             {
                 ConfigStore.UpdateKeyCounter(Username, result.MatchedKey.Id, result.NewCounter);
@@ -153,6 +162,16 @@ public sealed class FlipperLoginBackend
 
         ConfigStore.RemoveKey(Username, keyId);
     }
+
+    public bool RenameKey(string keyId, string newLabel)
+    {
+        if (!CredentialProviderRegistrar.IsElevated())
+            throw new UnauthorizedAccessException("Administrator privileges are required to modify registered keys.");
+
+        return ConfigStore.RenameKey(Username, keyId, newLabel);
+    }
+
+    public bool TryLaunchU2fViaCli(out string message) => FlipperUsbDetector.TryOpenU2fViaSerialCli(out message);
 
     public void SaveWindowsCredential(string secret, CredentialSecretKind kind)
     {
@@ -188,7 +207,8 @@ public sealed class FlipperLoginBackend
         bool enableUnlock,
         bool enableUac,
         bool lockOnUnplug,
-        string primaryDeviceName)
+        string primaryDeviceName,
+        bool autoPromptU2f = false)
     {
         if (!CredentialProviderRegistrar.IsElevated())
             throw new UnauthorizedAccessException("Administrator privileges are required to configure Windows Login.");
@@ -214,6 +234,7 @@ public sealed class FlipperLoginBackend
             EnableUnlock = enableUnlock,
             EnableUac = enableUac,
             LockOnUnplug = lockOnUnplug,
+            AutoPromptU2f = autoPromptU2f,
             PrimaryDeviceName = string.IsNullOrWhiteSpace(primaryDeviceName) ? "Flipper Zero" : primaryDeviceName,
             TargetUsername = Username,
             TargetDomain = ".",

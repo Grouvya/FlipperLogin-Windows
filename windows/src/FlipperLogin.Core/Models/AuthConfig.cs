@@ -62,6 +62,9 @@ public sealed class SystemAuthConfig
     [JsonPropertyName("lock_on_unplug")]
     public bool LockOnUnplug { get; set; } = false;
 
+    [JsonPropertyName("auto_prompt_u2f")]
+    public bool AutoPromptU2f { get; set; } = false;
+
     [JsonPropertyName("primary_device_name")]
     public string PrimaryDeviceName { get; set; } = "Flipper Zero";
 
@@ -110,6 +113,21 @@ public sealed class UserSettings
     [JsonPropertyName("lock_on_unplug")]
     public bool LockOnUnplug { get; set; } = false;
 
+    [JsonPropertyName("unplug_debounce_ms")]
+    public int UnplugDebounceMs { get; set; } = 2500;
+
+    [JsonPropertyName("pause_lock_in_presentation")]
+    public bool PauseLockInPresentation { get; set; } = false;
+
+    [JsonPropertyName("enable_ble_proximity")]
+    public bool EnableBleProximity { get; set; } = false;
+
+    [JsonPropertyName("ble_device_address")]
+    public ulong BleDeviceAddress { get; set; } = 0;
+
+    [JsonPropertyName("ble_rssi_threshold")]
+    public int BleRssiThreshold { get; set; } = -78;
+
     [JsonPropertyName("poll_interval")]
     public int PollInterval { get; set; } = 2;
 
@@ -120,6 +138,11 @@ public sealed class UserSettings
         StartWithWindows = StartWithWindows,
         NotifyOnChange = NotifyOnChange,
         LockOnUnplug = LockOnUnplug,
+        UnplugDebounceMs = Math.Clamp(UnplugDebounceMs, 1000, 10000),
+        PauseLockInPresentation = PauseLockInPresentation,
+        EnableBleProximity = EnableBleProximity,
+        BleDeviceAddress = BleDeviceAddress,
+        BleRssiThreshold = Math.Clamp(BleRssiThreshold, -95, -40),
         PollInterval = Math.Clamp(PollInterval, 1, 10)
     };
 }

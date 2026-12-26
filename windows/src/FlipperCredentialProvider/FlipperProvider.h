@@ -39,12 +39,19 @@ public:
 private:
     void ClearCredentials();
     void BuildCredentials();
+    void StartDeviceWatcher();
+    void StopDeviceWatcher();
+    static DWORD WINAPI DeviceWatcherProc(LPVOID param);
 
     std::atomic<LONG> _refCount{ 1 };
     CREDENTIAL_PROVIDER_USAGE_SCENARIO _cpus = CPUS_INVALID;
     SystemConfig _config;
     bool _scenarioEnabled = false;
     ICredentialProviderUserArray* _userArray = nullptr;
+    ICredentialProviderEvents* _providerEvents = nullptr;
+    UINT_PTR _adviseContext = 0;
+    HANDLE _stopWatcherEvent = nullptr;
+    HANDLE _watcherThread = nullptr;
     std::vector<FlipperCredential*> _credentials;
 };
 

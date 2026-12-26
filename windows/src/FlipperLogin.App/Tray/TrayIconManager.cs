@@ -117,6 +117,16 @@ public sealed class TrayIconManager : IDisposable
         _hasInitializedStatus = true;
     }
 
+    public void ShowUnplugWarning(string deviceName, double graceSeconds)
+    {
+        if (_disposed) return;
+        _notifyIcon.ShowBalloonTip(
+            2000,
+            "Flipper Unplugged",
+            $"{deviceName} disconnected — locking Windows in {graceSeconds:0.0}s.",
+            ToolTipIcon.Warning);
+    }
+
     private static string TruncateTooltip(string text) =>
         text.Length <= 63 ? text : text[..60] + "...";
 

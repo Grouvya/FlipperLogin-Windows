@@ -1,0 +1,93 @@
+name: Windows Build & Test
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native FlipperCredentialProvider.dll
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path windows\dist\native\obj | Out-Null
+          $cpp = @(
+            "windows\src\FlipperCredentialProvider\ConfigReader.cpp",
+            "windows\src\FlipperCredentialProvider\CtapU2f.cpp",
+            "windows\src\FlipperCredentialProvider\FlipperCredential.cpp",
+            "windows\src\FlipperCredentialProvider\FlipperProvider.cpp",
+            "windows\src\FlipperCredentialProvider\DllMain.cpp"
+          )
+          cl /nologo /LD /EHsc /std:c++17 /O2 /MT /W3 /DUNICODE /D_UNICODE `
+            /Fowindows\dist\native\obj\ /Fe:windows\dist\native\FlipperCredentialProvider.dll `
+            @cpp /link /DEF:windows\src\FlipperCredentialProvider\FlipperCredentialProvider.def `
+            ole32.lib advapi32.lib shlwapi.lib shell32.lib secur32.lib crypt32.lib bcrypt.lib hid.lib setupapi.lib user32.lib gdi32.lib credui.lib
+
+      - name: Run Native C++ Tests
+        shell: pwsh
+        run: |
+          cl /nologo /EHsc /std:c++17 /O2 /MT /W3 /DUNICODE /D_UNICODE `
+            /Fowindows\dist\native\obj\ /Fe:windows\dist\native\FlipperCredentialProvider.Tests.exe `
+            windows\tests\FlipperCredentialProvider.Tests\test_main.cpp `
+            windows\src\FlipperCredentialProvider\ConfigReader.cpp `
+            windows\src\FlipperCredentialProvider\CtapU2f.cpp `
+            /link ole32.lib advapi32.lib shell32.lib crypt32.lib bcrypt.lib hid.lib setupapi.lib
+          .\windows\dist\native\FlipperCredentialProvider.Tests.exe
+
+      - name: Run FlipperLogin.Core.Tests
+        shell: pwsh
+        run: dotnet run --project windows\tests\FlipperLogin.Core.Tests\FlipperLogin.Core.Tests.csproj -c Release
+
+      - name: Publish self-contained FlipperLogin.App
+        shell: pwsh
+        run: |
+          dotnet publish windows\src\FlipperLogin.App\FlipperLogin.App.csproj -c Release -r win-x64 --self-contained true -o windows\dist\app
+          Copy-Item windows\dist\native\FlipperCredentialProvider.dll windows\dist\app\FlipperCredentialProvider.dll -Force
+
+      - name: Build MSIX package
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File windows\scripts\build_msix.ps1
+
+      - name: Generate SHA-256 Checksums
+        shell: pwsh
+        run: |
+          Get-FileHash windows\dist\FlipperLogin-*-x64.msix, windows\dist\native\FlipperCredentialProvider.dll -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content windows\dist\SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlipperLogin-Windows
+          path: |
+            windows/dist/FlipperLogin-*-x64.msix
+            windows/dist/native/FlipperCredentialProvider.dll
+            windows/dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            windows/dist/FlipperLogin-*-x64.msix
+            windows/dist/SHA256SUMS.txt

@@ -1,6 +1,11 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using FlipperLogin.App.Tray;
 using FlipperLogin.Core.Models;
@@ -17,6 +22,7 @@ public partial class MainWindow : Window
     private readonly FlipperLoginBackend _backend;
     private readonly TrayIconManager _tray;
     private readonly UnplugLockMonitor _unplugMonitor;
+    private readonly BluetoothLeProximity _bleProximity;
     private readonly DispatcherTimer _pollTimer;
 
     private SystemSnapshot? _snapshot;
@@ -26,12 +32,17 @@ public partial class MainWindow : Window
     private bool _pollInFlight;
     private bool _lockOnUnplugEnabled;
     private bool _isSessionLocked;
+    private bool _notifiedDisconnectCountdown;
+    private IntPtr _usbNotifyHandle;
+    private IntPtr _hidNotifyHandle;
+    private HwndSource? _hwndSource;
 
     public MainWindow(FlipperLoginBackend backend, bool startInTray)
     {
         InitializeComponent();
         _backend = backend;
         _unplugMonitor = new UnplugLockMonitor();
+        _bleProximity = new BluetoothLeProximity();
         _tray = new TrayIconManager();
 
         _tray.OpenRequested += () => Dispatcher.Invoke(ShowAndActivate);
@@ -40,7 +51,11 @@ public partial class MainWindow : Window
         _tray.LockOnUnplugToggled += enabled => Dispatcher.Invoke(() => ApplyUnplugLockPreference(enabled));
         _tray.ExitRequested += () => Dispatcher.Invoke(QuitApplication);
 
-        SourceInitialized += (_, _) => App.ApplyWindowTitleBarTheme(this, App.IsCurrentlyDark);
+        SourceInitialized += (_, _) =>
+        {
+            App.ApplyWindowTitleBarTheme(this, App.IsCurrentlyDark);
+            RegisterUsbNotifications();
+        };
         SystemEvents.SessionSwitch += OnSessionSwitch;
 
         RefreshAll();
@@ -87,8 +102,10 @@ public partial class MainWindow : Window
     private void QuitApplication()
     {
         _reallyExiting = true;
+        UnregisterUsbNotifications();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _pollTimer.Stop();
+        _bleProximity.Dispose();
         _tray.Dispose();
         WpfApplication.Current.Shutdown();
     }
@@ -101,8 +118,10 @@ public partial class MainWindow : Window
             Hide();
             return;
         }
+        UnregisterUsbNotifications();
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _pollTimer.Stop();
+        _bleProximity.Dispose();
         _tray.Dispose();
         base.OnClosing(e);
     }
@@ -117,7 +136,23 @@ public partial class MainWindow : Window
             if (!_isSessionLocked)
             {
                 _unplugMonitor.Enabled = _lockOnUnplugEnabled;
-                _unplugMonitor.Update(flipper);
+                bool bleNearby = _bleProximity.IsFlipperNearby;
+                _unplugMonitor.Update(flipper, bleNearby);
+
+                if (_unplugMonitor.IsCountingDown)
+                {
+                    if (!_notifiedDisconnectCountdown && (_snapshot?.Settings.NotifyOnChange ?? true))
+                    {
+                        _notifiedDisconnectCountdown = true;
+                        _tray.ShowUnplugWarning(
+                            _snapshot?.PrimaryDeviceName ?? "Flipper Zero",
+                            _unplugMonitor.Debounce.TotalSeconds);
+                    }
+                }
+                else
+                {
+                    _notifiedDisconnectCountdown = false;
+                }
             }
 
             var snap = await Task.Run(() => _backend.GetSnapshot(flipper));
@@ -130,6 +165,7 @@ public partial class MainWindow : Window
             {
                 UpdateHeroCard(snap);
             }
+            UpdateBleStatusUi(snap.Settings);
         }
         catch
         {
@@ -186,14 +222,29 @@ public partial class MainWindow : Window
 
             _lockOnUnplugEnabled = snap.Settings.LockOnUnplug;
             LockOnUnplugToggle.IsChecked = _lockOnUnplugEnabled;
+            _unplugMonitor.Debounce = TimeSpan.FromMilliseconds(snap.Settings.UnplugDebounceMs);
+            _unplugMonitor.PauseInPresentation = snap.Settings.PauseLockInPresentation;
             _unplugMonitor.Enabled = _lockOnUnplugEnabled;
-            _unplugMonitor.Update(snap.Flipper);
+            _unplugMonitor.Update(snap.Flipper, _bleProximity.IsFlipperNearby);
             _tray.SetUnplugLockChecked(_lockOnUnplugEnabled);
+            SelectDebounceCombo(snap.Settings.UnplugDebounceMs);
+
+            PauseInPresentationToggle.IsChecked = snap.Settings.PauseLockInPresentation;
+            BleProximityToggle.IsChecked = snap.Settings.EnableBleProximity;
+            _bleProximity.RssiThreshold = (short)snap.Settings.BleRssiThreshold;
+            _bleProximity.TargetBluetoothAddress = snap.Settings.BleDeviceAddress;
+            SelectBleRssiCombo(snap.Settings.BleRssiThreshold);
+            if (snap.Settings.EnableBleProximity)
+                _bleProximity.Start();
+            else
+                _bleProximity.Stop();
+            UpdateBleStatusUi(snap.Settings);
 
             bool providerActive = snap.ProviderRegistered;
             EnableLogonToggle.IsChecked = providerActive && snap.AuthConfig.EnableLogon;
             EnableUnlockToggle.IsChecked = providerActive && snap.AuthConfig.EnableUnlock;
             EnableUacToggle.IsChecked = providerActive && snap.AuthConfig.EnableUac;
+            AutoPromptU2fToggle.IsChecked = snap.AuthConfig.AutoPromptU2f;
             StartWithWindowsToggle.IsChecked = snap.Settings.StartWithWindows;
 
             _tray.UpdateStatus(snap.Flipper, notifyOnChange: false);
@@ -298,9 +349,10 @@ public partial class MainWindow : Window
 
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(new TextBlock { Text = key.Label, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+            string lastUsed = string.IsNullOrWhiteSpace(key.LastUsedAt) ? "Never" : key.LastUsedAt;
             var sub = new TextBlock
             {
-                Text = $"Account: {key.Username} · ID: {key.Id} · Added {key.AddedAt}",
+                Text = $"Account: {key.Username} · Uses: {key.Counter} · Last used: {lastUsed}",
                 FontSize = 12,
                 Margin = new Thickness(0, 2, 0, 0)
             };
@@ -308,6 +360,21 @@ public partial class MainWindow : Window
             info.Children.Add(sub);
             Grid.SetColumn(info, 1);
             grid.Children.Add(info);
+
+            var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            var renameBtn = new System.Windows.Controls.Button
+            {
+                Content = "✎",
+                FontSize = 14,
+                ToolTip = "Rename this Flipper key",
+                Margin = new Thickness(0, 0, 6, 0),
+                Tag = key
+            };
+            renameBtn.SetResourceReference(StyleProperty, "SecondaryButton");
+            renameBtn.Padding = new Thickness(8, 5, 8, 5);
+            renameBtn.Click += RenameKeyBtn_Click;
+            actions.Children.Add(renameBtn);
 
             var removeBtn = new System.Windows.Controls.Button
             {
@@ -318,8 +385,10 @@ public partial class MainWindow : Window
             };
             removeBtn.SetResourceReference(StyleProperty, "DangerIconButton");
             removeBtn.Click += RemoveKeyBtn_Click;
-            Grid.SetColumn(removeBtn, 2);
-            grid.Children.Add(removeBtn);
+            actions.Children.Add(removeBtn);
+
+            Grid.SetColumn(actions, 2);
+            grid.Children.Add(actions);
 
             KeysListPanel.Children.Add(grid);
         }
@@ -564,7 +633,8 @@ public partial class MainWindow : Window
                 enableUnlock: EnableUnlockToggle.IsChecked == true,
                 enableUac: EnableUacToggle.IsChecked == true,
                 lockOnUnplug: LockOnUnplugToggle.IsChecked == true,
-                primaryDeviceName: _snapshot?.PrimaryDeviceName ?? "Flipper Zero");
+                primaryDeviceName: _snapshot?.PrimaryDeviceName ?? "Flipper Zero",
+                autoPromptU2f: AutoPromptU2fToggle.IsChecked == true);
 
             RefreshAll();
             System.Windows.MessageBox.Show(
@@ -578,4 +648,415 @@ public partial class MainWindow : Window
             System.Windows.MessageBox.Show(ex.Message, "Cannot Apply Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+
+    private void OpenU2fCliBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_backend.TryLaunchU2fViaCli(out string msg))
+        {
+            PollUsbAndMonitor();
+        }
+        else
+        {
+            System.Windows.MessageBox.Show(msg, "Flipper Login", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void RenameKeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not KeyRecord key) return;
+        if (!EnsureElevatedOrPrompt("rename a registered key")) return;
+
+        string? newLabel = PromptForText("Rename Flipper Key", "Enter a new label for this key:", key.Label);
+        if (string.IsNullOrWhiteSpace(newLabel) || string.Equals(newLabel.Trim(), key.Label, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            _backend.RenameKey(key.Id, newLabel);
+            RefreshAll();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void UnplugDebounceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        if (UnplugDebounceCombo.SelectedItem is ComboBoxItem item &&
+            item.Tag is string msStr &&
+            int.TryParse(msStr, out int ms))
+        {
+            var settings = ConfigStore.LoadUserSettings();
+            settings.UnplugDebounceMs = ms;
+            settings = ConfigStore.SaveUserSettings(settings);
+            _unplugMonitor.Debounce = TimeSpan.FromMilliseconds(settings.UnplugDebounceMs);
+        }
+    }
+
+    private void PresentationToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        bool pause = PauseInPresentationToggle.IsChecked == true;
+        _unplugMonitor.PauseInPresentation = pause;
+        var settings = ConfigStore.LoadUserSettings();
+        settings.PauseLockInPresentation = pause;
+        ConfigStore.SaveUserSettings(settings);
+    }
+
+    private void BleProximityToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        bool enable = BleProximityToggle.IsChecked == true;
+        if (enable)
+            _bleProximity.Start();
+        else
+            _bleProximity.Stop();
+
+        var settings = ConfigStore.LoadUserSettings();
+        settings.EnableBleProximity = enable;
+        ConfigStore.SaveUserSettings(settings);
+    }
+
+    private void BleRssiCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        if (BleRssiCombo.SelectedItem is ComboBoxItem item &&
+            item.Tag is string rssiStr &&
+            int.TryParse(rssiStr, out int rssi))
+        {
+            var settings = ConfigStore.LoadUserSettings();
+            settings.BleRssiThreshold = rssi;
+            settings = ConfigStore.SaveUserSettings(settings);
+            _bleProximity.RssiThreshold = (short)settings.BleRssiThreshold;
+        }
+    }
+
+    private void SelectBleRssiCombo(int rssi)
+    {
+        int bestIndex = 1; // -78 Medium
+        int bestDiff = int.MaxValue;
+        for (int i = 0; i < BleRssiCombo.Items.Count; i++)
+        {
+            if (BleRssiCombo.Items[i] is ComboBoxItem item &&
+                item.Tag is string tag &&
+                int.TryParse(tag, out int val))
+            {
+                int diff = Math.Abs(val - rssi);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    bestIndex = i;
+                }
+            }
+        }
+        BleRssiCombo.SelectedIndex = bestIndex;
+    }
+
+    private void ExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Flipper Login Backup",
+            Filter = "Flipper Backup (*.json)|*.json",
+            FileName = $"flipper-login-backup-{DateTime.Now:yyyyMMdd}.json"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            ConfigStore.ExportBackupBundle(dlg.FileName, _backend.Username);
+            System.Windows.MessageBox.Show(
+                "Backup exported (public keys and preferences; Windows DPAPI vault credentials are never exported).",
+                "Flipper Login",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(ex.Message, "Export Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ImportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureElevatedOrPrompt("import registered keys and settings")) return;
+
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import Flipper Login Backup",
+            Filter = "Flipper Backup (*.json)|*.json"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            int count = ConfigStore.ImportBackupBundle(dlg.FileName, _backend.Username);
+            RefreshAll();
+            System.Windows.MessageBox.Show(
+                $"Imported settings and {count} key(s) successfully.",
+                "Flipper Login",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(ex.Message, "Import Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void UpdateBleStatusUi(UserSettings settings)
+    {
+        bool bound = settings.BleDeviceAddress != 0;
+        BleBindBtn.Content = bound ? "Unbind" : "Bind";
+
+        if (!settings.EnableBleProximity)
+        {
+            BleStatusText.Text = bound
+                ? $"Bound to BLE {settings.BleDeviceAddress:X12} (currently disabled)."
+                : "Keep Windows unlocked while your Flipper Zero is nearby over Bluetooth LE (requires Flipper BLE on).";
+            return;
+        }
+
+        if (_bleProximity.IsFlipperNearby)
+        {
+            string name = string.IsNullOrWhiteSpace(_bleProximity.LastDeviceName) ? "Flipper Zero" : _bleProximity.LastDeviceName;
+            BleStatusText.Text = $"{name} nearby ({_bleProximity.LastRssi} dBm)" + (bound ? " · Bound" : " · Click Bind to lock to this Flipper");
+        }
+        else
+        {
+            BleStatusText.Text = bound
+                ? $"Listening for bound Flipper ({settings.BleDeviceAddress:X12})..."
+                : "Listening for Flipper Zero BLE advertisements...";
+        }
+    }
+
+    private void BleBindBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = ConfigStore.LoadUserSettings();
+        if (settings.BleDeviceAddress != 0)
+        {
+            settings.BleDeviceAddress = 0;
+            _bleProximity.TargetBluetoothAddress = 0;
+            ConfigStore.SaveUserSettings(settings);
+            UpdateBleStatusUi(settings);
+            return;
+        }
+
+        if (_bleProximity.LastAddress == 0)
+        {
+            System.Windows.MessageBox.Show(
+                "Enable Bluetooth LE Proximity and make sure your Flipper Zero's Bluetooth is on and nearby first.",
+                "Flipper Login",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        settings.BleDeviceAddress = _bleProximity.LastAddress;
+        _bleProximity.TargetBluetoothAddress = settings.BleDeviceAddress;
+        ConfigStore.SaveUserSettings(settings);
+        UpdateBleStatusUi(settings);
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (CredentialProviderRegistrar.IsRunningAsMsix())
+        {
+            System.Windows.MessageBox.Show(
+                "Updates for the Microsoft Store version are delivered automatically through the Microsoft Store.",
+                "Flipper Login",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"FlipperLogin-Windows/{AppConstants.AppVersion}");
+            string json = await http.GetStringAsync("https://api.github.com/repos/Grouvya/FlipperLogin-Windows/releases/latest");
+            using var doc = JsonDocument.Parse(json);
+            string tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "") : "";
+            string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var u) ? (u.GetString() ?? "https://github.com/Grouvya/FlipperLogin-Windows/releases") : "https://github.com/Grouvya/FlipperLogin-Windows/releases";
+
+            string latest = tag.TrimStart('v', 'V');
+            if (Version.TryParse(latest, out var latestVer) &&
+                Version.TryParse(AppConstants.AppVersion, out var currentVer) &&
+                latestVer > currentVer)
+            {
+                var res = System.Windows.MessageBox.Show(
+                    $"A newer version ({tag}) is available! You are running v{AppConstants.AppVersion}.\n\nOpen the GitHub Releases page?",
+                    "Update Available",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (res == MessageBoxResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(htmlUrl) { UseShellExecute = true });
+                }
+            }
+            else
+            {
+                System.Windows.MessageBox.Show(
+                    $"You are running the latest version (v{AppConstants.AppVersion}).",
+                    "Flipper Login",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"Could not check for updates: {ex.Message}", "Update Check Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void SelectDebounceCombo(int ms)
+    {
+        int bestIndex = 1; // 2.5s default
+        int bestDiff = int.MaxValue;
+        for (int i = 0; i < UnplugDebounceCombo.Items.Count; i++)
+        {
+            if (UnplugDebounceCombo.Items[i] is ComboBoxItem item &&
+                item.Tag is string tag &&
+                int.TryParse(tag, out int val))
+            {
+                int diff = Math.Abs(val - ms);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    bestIndex = i;
+                }
+            }
+        }
+        UnplugDebounceCombo.SelectedIndex = bestIndex;
+    }
+
+    private string? PromptForText(string title, string prompt, string initialValue)
+    {
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 380,
+            Height = 175,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = this
+        };
+        dlg.SetResourceReference(BackgroundProperty, "WindowBgBrush");
+        dlg.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        dlg.SourceInitialized += (_, _) => App.ApplyWindowTitleBarTheme(dlg, App.IsCurrentlyDark);
+
+        var root = new StackPanel { Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock { Text = prompt, Margin = new Thickness(0, 0, 0, 8), FontSize = 13 });
+        var tb = new System.Windows.Controls.TextBox { Text = initialValue, Padding = new Thickness(8, 6, 8, 6), FontSize = 13 };
+        tb.SelectAll();
+        root.Children.Add(tb);
+
+        var btns = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0)
+        };
+        var cancel = new System.Windows.Controls.Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetResourceReference(StyleProperty, "SecondaryButton");
+        var ok = new System.Windows.Controls.Button { Content = "Save", IsDefault = true };
+        ok.SetResourceReference(StyleProperty, "FlipperAccentButton");
+        ok.Click += (_, _) => dlg.DialogResult = true;
+        btns.Children.Add(cancel);
+        btns.Children.Add(ok);
+        root.Children.Add(btns);
+        dlg.Content = root;
+        tb.Focus();
+
+        return dlg.ShowDialog() == true ? tb.Text : null;
+    }
+
+    private const int WM_DEVICECHANGE = 0x0219;
+    private const int DBT_DEVICEARRIVAL = 0x8000;
+    private const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+    private const int DBT_DEVNODES_CHANGED = 0x0007;
+    private const int DBT_DEVTYP_DEVICEINTERFACE = 0x00000005;
+
+    private static readonly Guid GUID_DEVINTERFACE_USB_DEVICE = new("A5DCBF10-6530-11D2-901F-00C04FB951ED");
+    private static readonly Guid GUID_DEVINTERFACE_HID = new("4D1E55B2-F16F-11CF-88CB-001111000030");
+
+    private void RegisterUsbNotifications()
+    {
+        var helper = new WindowInteropHelper(this);
+        if (helper.Handle == IntPtr.Zero) return;
+
+        _hwndSource = HwndSource.FromHwnd(helper.Handle);
+        _hwndSource?.AddHook(WndProc);
+
+        _usbNotifyHandle = RegisterInterfaceNotification(helper.Handle, GUID_DEVINTERFACE_USB_DEVICE);
+        _hidNotifyHandle = RegisterInterfaceNotification(helper.Handle, GUID_DEVINTERFACE_HID);
+    }
+
+    private void UnregisterUsbNotifications()
+    {
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
+
+        if (_usbNotifyHandle != IntPtr.Zero)
+        {
+            UnregisterDeviceNotification(_usbNotifyHandle);
+            _usbNotifyHandle = IntPtr.Zero;
+        }
+        if (_hidNotifyHandle != IntPtr.Zero)
+        {
+            UnregisterDeviceNotification(_hidNotifyHandle);
+            _hidNotifyHandle = IntPtr.Zero;
+        }
+    }
+
+    private static IntPtr RegisterInterfaceNotification(IntPtr hwnd, Guid interfaceGuid)
+    {
+        var dbi = new DEV_BROADCAST_DEVICEINTERFACE
+        {
+            dbcc_size = Marshal.SizeOf<DEV_BROADCAST_DEVICEINTERFACE>(),
+            dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE,
+            dbcc_classguid = interfaceGuid
+        };
+        IntPtr buffer = Marshal.AllocHGlobal(dbi.dbcc_size);
+        try
+        {
+            Marshal.StructureToPtr(dbi, buffer, false);
+            return RegisterDeviceNotification(hwnd, buffer, 0);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_DEVICECHANGE)
+        {
+            int evt = wParam.ToInt32();
+            if (evt is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE or DBT_DEVNODES_CHANGED)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Normal, PollUsbAndMonitor);
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DEV_BROADCAST_DEVICEINTERFACE
+    {
+        public int dbcc_size;
+        public int dbcc_devicetype;
+        public int dbcc_reserved;
+        public Guid dbcc_classguid;
+        public short dbcc_name;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr RegisterDeviceNotification(IntPtr hRecipient, IntPtr notificationFilter, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterDeviceNotification(IntPtr handle);
 }

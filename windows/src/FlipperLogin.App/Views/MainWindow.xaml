@@ -53,6 +53,10 @@
                                 <MenuItem Header="Lock Screen Now" Click="LockNow_Click"/>
                                 <MenuItem Header="Windows Login Inspector &amp; Recovery..." Click="Diagnostics_Click"/>
                                 <Separator/>
+                                <MenuItem Header="Export Backup (Keys &amp; Settings)..." Click="ExportBackup_Click"/>
+                                <MenuItem Header="Import Backup..." Click="ImportBackup_Click"/>
+                                <MenuItem Header="Check for Updates..." Click="CheckUpdates_Click"/>
+                                <Separator/>
                                 <MenuItem Header="Restore Default Windows Login..." Click="RestoreDefault_Click"/>
                                 <Separator/>
                                 <MenuItem Header="Quit Flipper Login" Click="QuitMenu_Click"/>
@@ -133,6 +137,8 @@
                             <Border CornerRadius="6" Padding="8,2" Background="{DynamicResource KbdBgBrush}" BorderBrush="{DynamicResource KbdBorderBrush}" BorderThickness="1">
                                 <TextBlock Text="U2F" FontSize="12" FontWeight="Bold"/>
                             </Border>
+                            <Button x:Name="OpenU2fCliBtn" Content="Open via USB" Style="{DynamicResource SecondaryButton}"
+                                    Padding="10,4" FontSize="12" Margin="12,0,0,0" Click="OpenU2fCliBtn_Click"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -216,14 +222,85 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                 <TextBlock Text="Lock Screen on Unplug" FontSize="13.5" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="UnplugSubtitle" Text="Automatically locks Windows 2.5s after unplugging your Flipper Zero (debounced)."
+                                <TextBlock x:Name="UnplugSubtitle" Text="Automatically locks Windows after unplugging your Flipper Zero (debounced)."
                                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
-                            <CheckBox Grid.Column="1" x:Name="LockOnUnplugToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                            <ComboBox x:Name="UnplugDebounceCombo" Grid.Column="1" Width="88" Margin="0,0,10,0" VerticalAlignment="Center"
+                                      SelectionChanged="UnplugDebounceCombo_SelectionChanged" ToolTip="Grace period before locking">
+                                <ComboBoxItem Content="1.5s" Tag="1500"/>
+                                <ComboBoxItem Content="2.5s" Tag="2500"/>
+                                <ComboBoxItem Content="4.5s" Tag="4500"/>
+                                <ComboBoxItem Content="7.0s" Tag="7000"/>
+                                <ComboBoxItem Content="10s" Tag="10000"/>
+                            </ComboBox>
+                            <CheckBox Grid.Column="2" x:Name="LockOnUnplugToggle" Style="{DynamicResource FlipperToggleSwitch}"
                                       Checked="SettingsToggle_Changed" Unchecked="SettingsToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Auto-Prompt U2F on Lock Screen -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="One-Step Unlock (Auto-Prompt U2F)" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="Automatically start U2F verification on the Lock Screen when Flipper Zero is already in U2F mode."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="AutoPromptU2fToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="AuthToggle_Changed" Unchecked="AuthToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Pause Unplug-Lock in Presentation / Full-Screen -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Pause Unplug-Lock in Presentation Mode" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="Skip automatic unplug-locking while a full-screen presentation or call is active."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="PauseInPresentationToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="PresentationToggle_Changed" Unchecked="PresentationToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
+                        <!-- Bluetooth LE Proximity -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Bluetooth LE Proximity Keep-Unlocked" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="BleStatusText" Text="Keep Windows unlocked while your Flipper Zero is nearby over Bluetooth LE (requires Flipper BLE on)."
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button x:Name="BleBindBtn" Grid.Column="1" Content="Bind" Style="{DynamicResource SecondaryButton}"
+                                    Padding="10,6" Margin="0,0,8,0" VerticalAlignment="Center" Click="BleBindBtn_Click"
+                                    ToolTip="Bind proximity to the currently detected Flipper Zero"/>
+                            <ComboBox x:Name="BleRssiCombo" Grid.Column="2" Width="105" Margin="0,0,10,0" VerticalAlignment="Center"
+                                      SelectionChanged="BleRssiCombo_SelectionChanged" ToolTip="Bluetooth LE proximity sensitivity">
+                                <ComboBoxItem Content="Near (-65)" Tag="-65"/>
+                                <ComboBoxItem Content="Medium (-78)" Tag="-78"/>
+                                <ComboBoxItem Content="Far (-88)" Tag="-88"/>
+                            </ComboBox>
+                            <CheckBox Grid.Column="3" x:Name="BleProximityToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="BleProximityToggle_Changed" Unchecked="BleProximityToggle_Changed"/>
                         </Grid>
 
                         <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>

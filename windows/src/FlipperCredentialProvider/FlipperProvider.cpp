@@ -1,4 +1,5 @@
 #include "FlipperProvider.h"
+#include "CtapU2f.h"
 
 #include <propkey.h>
 #include <shlwapi.h>
@@ -66,7 +67,12 @@ HRESULT CloneFieldDescriptor(const FieldDescriptorTemplate& src, CREDENTIAL_PROV
 FlipperProvider::FlipperProvider() = default;
 
 FlipperProvider::~FlipperProvider() {
+    StopDeviceWatcher();
     ClearCredentials();
+    if (_providerEvents) {
+        _providerEvents->Release();
+        _providerEvents = nullptr;
+    }
     if (_userArray) {
         _userArray->Release();
         _userArray = nullptr;
@@ -128,8 +134,74 @@ IFACEMETHODIMP FlipperProvider::SetSerialization(const CREDENTIAL_PROVIDER_CREDE
     return E_NOTIMPL;
 }
 
-IFACEMETHODIMP FlipperProvider::Advise(ICredentialProviderEvents*, UINT_PTR) { return S_OK; }
-IFACEMETHODIMP FlipperProvider::UnAdvise() { return S_OK; }
+IFACEMETHODIMP FlipperProvider::Advise(ICredentialProviderEvents* pcpe, UINT_PTR upAdviseContext) {
+    StopDeviceWatcher();
+    if (_providerEvents) {
+        _providerEvents->Release();
+        _providerEvents = nullptr;
+    }
+    _providerEvents = pcpe;
+    _adviseContext = upAdviseContext;
+    if (_providerEvents) {
+        _providerEvents->AddRef();
+        StartDeviceWatcher();
+    }
+    return S_OK;
+}
+
+IFACEMETHODIMP FlipperProvider::UnAdvise() {
+    StopDeviceWatcher();
+    if (_providerEvents) {
+        _providerEvents->Release();
+        _providerEvents = nullptr;
+    }
+    _adviseContext = 0;
+    return S_OK;
+}
+
+void FlipperProvider::StartDeviceWatcher() {
+    if (_watcherThread || !_scenarioEnabled) return;
+    _stopWatcherEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!_stopWatcherEvent) return;
+    AddRef();
+    _watcherThread = CreateThread(nullptr, 0, DeviceWatcherProc, this, 0, nullptr);
+    if (!_watcherThread) {
+        CloseHandle(_stopWatcherEvent);
+        _stopWatcherEvent = nullptr;
+        Release();
+    }
+}
+
+void FlipperProvider::StopDeviceWatcher() {
+    if (_stopWatcherEvent) {
+        SetEvent(_stopWatcherEvent);
+    }
+    if (_watcherThread) {
+        WaitForSingleObject(_watcherThread, 1500);
+        CloseHandle(_watcherThread);
+        _watcherThread = nullptr;
+    }
+    if (_stopWatcherEvent) {
+        CloseHandle(_stopWatcherEvent);
+        _stopWatcherEvent = nullptr;
+    }
+}
+
+DWORD WINAPI FlipperProvider::DeviceWatcherProc(LPVOID param) {
+    auto* self = static_cast<FlipperProvider*>(param);
+    bool lastPresent = !FindFidoHidDevicePath().empty();
+    while (self->_stopWatcherEvent && WaitForSingleObject(self->_stopWatcherEvent, 1000) == WAIT_TIMEOUT) {
+        bool nowPresent = !FindFidoHidDevicePath().empty();
+        if (nowPresent != lastPresent) {
+            lastPresent = nowPresent;
+            if (self->_providerEvents) {
+                self->_providerEvents->CredentialsChanged(self->_adviseContext);
+            }
+        }
+    }
+    self->Release();
+    return 0;
+}
 
 IFACEMETHODIMP FlipperProvider::GetFieldDescriptorCount(DWORD* pdwCount) {
     if (!pdwCount) return E_POINTER;

@@ -10,7 +10,11 @@
 
 param(
     [string]$Configuration = "Release",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [string]$CertThumbprint = "",
+    [string]$PfxPath = "",
+    [string]$PfxPassword = "",
+    [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 
 $ErrorActionPreference = "Stop"
@@ -60,13 +64,31 @@ $cppFiles = @(
 $defFile = Join-Path $nativeDir "FlipperCredentialProvider.def"
 $clCmd = "call `"$vcvars`" >nul && cl /nologo /LD /EHsc /std:c++17 /O2 /MT /W3 /DUNICODE /D_UNICODE " +
          "/Fo`"$objDir\\`" /Fe:`"$dllPath`" " + ($cppFiles -join " ") +
-         " /link /DEF:`"$defFile`" ole32.lib advapi32.lib shlwapi.lib shell32.lib secur32.lib crypt32.lib bcrypt.lib hid.lib setupapi.lib user32.lib credui.lib"
+         " /link /DEF:`"$defFile`" ole32.lib advapi32.lib shlwapi.lib shell32.lib secur32.lib crypt32.lib bcrypt.lib hid.lib setupapi.lib user32.lib gdi32.lib credui.lib"
 
 cmd.exe /c $clCmd
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to compile FlipperCredentialProvider.dll (exit code $LASTEXITCODE)."
 }
 Write-Host "  Built: $dllPath" -ForegroundColor Green
+
+$cppTestDir = Join-Path $winRoot "tests\FlipperCredentialProvider.Tests"
+$cppTestSrc = Join-Path $cppTestDir "test_main.cpp"
+if (Test-Path $cppTestSrc) {
+    Write-Host "`n[1.5/4] Running FlipperCredentialProvider native C++ tests..." -ForegroundColor Cyan
+    $cppTestExe = Join-Path $nativeOut "FlipperCredentialProvider.Tests.exe"
+    $testCmd = "call `"$vcvars`" >nul && cl /nologo /EHsc /std:c++17 /O2 /MT /W3 /DUNICODE /D_UNICODE " +
+               "/Fo`"$objDir\\`" /Fe:`"$cppTestExe`" `"$cppTestSrc`" `"$(Join-Path $nativeDir 'ConfigReader.cpp')`" `"$(Join-Path $nativeDir 'CtapU2f.cpp')`" " +
+               "/link ole32.lib advapi32.lib shell32.lib crypt32.lib bcrypt.lib hid.lib setupapi.lib"
+    cmd.exe /c $testCmd
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to compile native C++ tests (exit code $LASTEXITCODE)."
+    }
+    & $cppTestExe
+    if ($LASTEXITCODE -ne 0) {
+        throw "Native C++ tests failed (exit code $LASTEXITCODE)."
+    }
+}
 
 # ----------------------------------------------------------------------------
 # 2. Build & Run Unit Tests
@@ -92,13 +114,49 @@ if ($LASTEXITCODE -ne 0) {
 Copy-Item -Path $dllPath -Destination (Join-Path $distApp "FlipperCredentialProvider.dll") -Force
 Write-Host "  Bundled self-contained FlipperLogin.exe + .NET runtime + FlipperCredentialProvider.dll into $distApp" -ForegroundColor Green
 
+$signEnabled = (-not [string]::IsNullOrWhiteSpace($CertThumbprint)) -or (-not [string]::IsNullOrWhiteSpace($PfxPath))
+$signTool = $null
+if ($signEnabled) {
+    $signTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    if (-not $signTool) {
+        throw "signtool.exe not found in Windows Kits 10."
+    }
+
+    function Invoke-CodeSign([string]$TargetPath) {
+        $args = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256")
+        if (-not [string]::IsNullOrWhiteSpace($CertThumbprint)) {
+            $args += @("/sha1", $CertThumbprint)
+        } else {
+            $args += @("/f", $PfxPath)
+            if (-not [string]::IsNullOrWhiteSpace($PfxPassword)) {
+                $args += @("/p", $PfxPassword)
+            }
+        }
+        $args += $TargetPath
+        & $signTool @args
+        if ($LASTEXITCODE -ne 0) {
+            throw "signtool failed for $TargetPath (exit code $LASTEXITCODE)."
+        }
+    }
+
+    Write-Host "`n[3.5/4] Signing Flipper Login PE binaries (SHA-256)..." -ForegroundColor Cyan
+    foreach ($bin in @("FlipperCredentialProvider.dll", "FlipperLogin.Core.dll", "FlipperLogin.dll", "FlipperLogin.exe")) {
+        $target = Join-Path $distApp $bin
+        if (Test-Path $target) {
+            Invoke-CodeSign $target
+        }
+    }
+}
+
 # ----------------------------------------------------------------------------
 # 4. Build Inno Setup Installer (if Inno Setup is installed)
 # ----------------------------------------------------------------------------
 if (-not $SkipInstaller) {
     $iscc = @(
         "${env:ProgramFiles}\Inno Setup 7\ISCC.exe",
-        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
     if ($iscc) {
@@ -107,6 +165,11 @@ if (-not $SkipInstaller) {
         & $iscc $iss
         if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compilation failed (exit code $LASTEXITCODE)."
+        }
+        $setupExe = Join-Path $winRoot "dist\FlipperLogin-Setup-1.2.3-x64.exe"
+        if ($signEnabled -and (Test-Path $setupExe)) {
+            Write-Host "  Signing installer: $setupExe" -ForegroundColor Cyan
+            Invoke-CodeSign $setupExe
         }
         Write-Host "  Installer created in $(Join-Path $winRoot 'dist')" -ForegroundColor Green
     } else {

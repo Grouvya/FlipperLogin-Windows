@@ -24,6 +24,9 @@ public sealed record KeyRecord
 
     [JsonPropertyName("added_at")]
     public string AddedAt { get; init; } = string.Empty;
+
+    [JsonPropertyName("last_used_at")]
+    public string LastUsedAt { get; init; } = string.Empty;
 }
 
 public sealed class KeysStoreFile

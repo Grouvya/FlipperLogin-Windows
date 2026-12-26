@@ -22,6 +22,7 @@ struct SystemConfig {
     bool enableLogon = true;
     bool enableUnlock = true;
     bool enableUac = false;
+    bool autoPromptU2f = false;
     std::wstring primaryDeviceName = L"Flipper Zero";
     std::wstring targetUsername;
     std::wstring targetDomain = L".";

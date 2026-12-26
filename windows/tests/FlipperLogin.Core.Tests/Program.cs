@@ -124,6 +124,11 @@ RunTest("ConfigStore atomic add/load/update/remove key lifecycle", () =>
         ConfigStore.UpdateKeyCounter("alice", added.Id, 7, keysPath);
         loaded = ConfigStore.LoadUserKeys("alice", keysPath);
         Assert(loaded[0].Counter == 7, "Counter should be updated to 7");
+        Assert(!string.IsNullOrWhiteSpace(loaded[0].LastUsedAt), "LastUsedAt should be populated");
+
+        bool renamed = ConfigStore.RenameKey("alice", added.Id, "Flipper Renamed", keysPath);
+        loaded = ConfigStore.LoadUserKeys("alice", keysPath);
+        Assert(renamed && loaded[0].Label == "Flipper Renamed", "Key label should be renamed");
 
         bool removed = ConfigStore.RemoveKey("alice", added.Id, keysPath);
         Assert(removed && ConfigStore.LoadUserKeys("alice", keysPath).Count == 0, "Key should be removed");
@@ -190,6 +195,60 @@ RunTest("UnplugLockMonitor retries if LockWorkStation fails transiently", () =>
     now = now.AddSeconds(1);
     Assert(monitor.Update(FlipperStatus.Disconnected), "Should retry and succeed when lockAction returns true");
     Assert(attempts == 2, "Should have attempted lock twice");
+});
+
+RunTest("ConfigStore ExportBackupBundle & ImportBackupBundle roundtrip", () =>
+{
+    string tmpDir = Path.Combine(Path.GetTempPath(), "flipper_backup_test_" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(tmpDir);
+    try
+    {
+        string keys1 = Path.Combine(tmpDir, "keys1.json");
+        string settings1 = Path.Combine(tmpDir, "settings1.json");
+        string bundlePath = Path.Combine(tmpDir, "backup.json");
+        string keys2 = Path.Combine(tmpDir, "keys2.json");
+        string settings2 = Path.Combine(tmpDir, "settings2.json");
+
+        ConfigStore.AddKey("alice", "Backup Key", new byte[] { 9, 8, 7, 6 }, new byte[65], "id1234567890", keys1);
+        ConfigStore.SaveUserSettings(new UserSettings { Theme = "dark", UnplugDebounceMs = 4500, BleRssiThreshold = -65 }, settings1);
+        ConfigStore.ExportBackupBundle(bundlePath, "alice", keys1, settings1);
+
+        int imported = ConfigStore.ImportBackupBundle(bundlePath, "bob", keys2, settings2);
+        Assert(imported == 1, $"Expected 1 imported key, got {imported}");
+        var bobKeys = ConfigStore.LoadUserKeys("bob", keys2);
+        Assert(bobKeys.Count == 1 && bobKeys[0].Label == "Backup Key", "Imported key mismatch");
+        var loadedSettings = ConfigStore.LoadUserSettings(settings2);
+        Assert(loadedSettings.Theme == "dark" && loadedSettings.UnplugDebounceMs == 4500 && loadedSettings.BleRssiThreshold == -65, "Imported settings mismatch");
+    }
+    finally
+    {
+        Directory.Delete(tmpDir, recursive: true);
+    }
+});
+
+RunTest("UnplugLockMonitor IsCountingDown and configurable Debounce", () =>
+{
+    DateTime now = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    int locks = 0;
+    var monitor = new UnplugLockMonitor(
+        debounce: TimeSpan.FromMilliseconds(4500),
+        clock: () => now,
+        lockAction: () => { locks++; return true; })
+    {
+        Enabled = true
+    };
+    monitor.Debounce = TimeSpan.FromMilliseconds(4500);
+
+    Assert(!monitor.Update(new FlipperStatus(DeviceMode.U2fReady, "0483", "5741")), "Connected");
+    Assert(!monitor.IsCountingDown, "Not counting down while connected");
+    now = now.AddSeconds(1);
+    Assert(!monitor.Update(FlipperStatus.Disconnected), "Start countdown");
+    Assert(monitor.IsCountingDown, "Should be counting down after disconnect");
+    now = now.AddSeconds(3);
+    Assert(!monitor.Update(FlipperStatus.Disconnected), "Should not lock before 4.5s");
+    now = now.AddSeconds(2);
+    Assert(monitor.Update(FlipperStatus.Disconnected), "Should lock after 4.5s");
+    Assert(!monitor.IsCountingDown && locks == 1, "Countdown clears after lock");
 });
 
 RunTest("FlipperUsbDetector live enumeration completes without errors", () =>

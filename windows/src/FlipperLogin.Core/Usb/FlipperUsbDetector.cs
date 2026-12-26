@@ -31,6 +31,9 @@ public static partial class FlipperUsbDetector
     [GeneratedRegex(@"VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex VidPidRegex();
 
+    [GeneratedRegex(@"\((COM\d+)\)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex ComPortRegex();
+
     public static FlipperStatus DetectFlipper()
     {
         var fidoDevices = ScanHidFidoDevices();
@@ -268,6 +271,81 @@ public static partial class FlipperUsbDetector
             IntPtr.Zero);
 
         return !handle.IsInvalid;
+    }
+
+    /// <summary>
+    /// Attempts to open the Flipper Zero U2F app over its USB CDC serial CLI ("loader open U2F").
+    /// </summary>
+    public static bool TryOpenU2fViaSerialCli(out string message)
+    {
+        string? comPort = FindFlipperCdcComPort();
+        if (string.IsNullOrEmpty(comPort))
+        {
+            message = "Flipper Zero serial COM port was not found. Open Apps → USB → U2F manually on your Flipper.";
+            return false;
+        }
+
+        string portPath = $@"\\.\{comPort}";
+        using var handle = CreateFile(
+            portPath,
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            IntPtr.Zero,
+            OPEN_EXISTING,
+            0,
+            IntPtr.Zero);
+
+        if (handle.IsInvalid)
+        {
+            int err = Marshal.GetLastWin32Error();
+            message = $"Could not open {comPort} (Win32 error {err}; close qFlipper/serial monitors or open Apps → USB → U2F manually).";
+            return false;
+        }
+
+        byte[] cmd = Encoding.ASCII.GetBytes("\r\nloader open U2F\r\n");
+        if (!WriteFile(handle, cmd, (uint)cmd.Length, out uint written, IntPtr.Zero) || written == 0)
+        {
+            message = $"Failed sending CLI command to {comPort}. Open Apps → USB → U2F manually.";
+            return false;
+        }
+
+        message = $"Sent 'loader open U2F' to {comPort}. Waiting for Flipper Zero to enter U2F mode...";
+        return true;
+    }
+
+    private static string? FindFlipperCdcComPort()
+    {
+        var emptyGuid = Guid.Empty;
+        var devInfo = SetupDiGetClassDevs(ref emptyGuid, "USB", IntPtr.Zero, DIGCF_PRESENT | DIGCF_ALLCLASSES);
+        if (devInfo == INVALID_HANDLE_VALUE || devInfo == IntPtr.Zero)
+            return null;
+
+        try
+        {
+            var devInfoData = new SP_DEVINFO_DATA { cbSize = Marshal.SizeOf<SP_DEVINFO_DATA>() };
+            for (uint index = 0; SetupDiEnumDeviceInfo(devInfo, index, ref devInfoData); index++)
+            {
+                string hwId = GetDeviceRegistryProperty(devInfo, ref devInfoData, SPDRP_HARDWAREID);
+                if (string.IsNullOrEmpty(hwId)) continue;
+                var match = VidPidRegex().Match(hwId);
+                if (!match.Success) continue;
+
+                ushort vid = Convert.ToUInt16(match.Groups[1].Value, 16);
+                ushort pid = Convert.ToUInt16(match.Groups[2].Value, 16);
+                if (vid != AppConstants.FlipperVid || pid != AppConstants.FlipperCdcPid) continue;
+
+                string friendly = GetDeviceRegistryProperty(devInfo, ref devInfoData, SPDRP_FRIENDLYNAME);
+                var comMatch = ComPortRegex().Match(friendly);
+                if (comMatch.Success)
+                    return comMatch.Groups[1].Value.ToUpperInvariant();
+            }
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(devInfo);
+        }
+
+        return null;
     }
 
     private static FlipperStatus? TryCreateFlipperFromDevicePath(string devicePath)
@@ -536,6 +614,14 @@ public static partial class FlipperUsbDetector
         uint dwCreationDisposition,
         uint dwFlagsAndAttributes,
         IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool WriteFile(
+        SafeFileHandle hFile,
+        byte[] lpBuffer,
+        uint nNumberOfBytesToWrite,
+        out uint lpNumberOfBytesWritten,
+        IntPtr lpOverlapped);
 
     #endregion
 }

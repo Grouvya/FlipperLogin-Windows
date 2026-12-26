@@ -396,6 +396,13 @@ U2fAuthOutcome AuthenticateWithFlipperU2f(
                 std::vector<uint8_t> authData(respPayload.begin(), respPayload.end() - 2);
                 CloseHandle(hDev);
                 if (VerifyEcdsaP256(key.publicKey, appParam, challenge, authData)) {
+                    uint32_t newCounter = (static_cast<uint32_t>(authData[1]) << 24) |
+                                          (static_cast<uint32_t>(authData[2]) << 16) |
+                                          (static_cast<uint32_t>(authData[3]) << 8) |
+                                          static_cast<uint32_t>(authData[4]);
+                    if (key.counter > 0 && newCounter <= key.counter) {
+                        return { false, L"Security warning: U2F counter rollback detected.", key.label };
+                    }
                     return { true, L"Flipper Zero verified!", key.label };
                 }
                 return { false, L"ECDSA signature verification failed.", key.label };

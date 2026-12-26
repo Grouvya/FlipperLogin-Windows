@@ -26,11 +26,19 @@ HRESULT AllocCoTaskString(const std::wstring& s, PWSTR* outStr) {
 
 void LogProviderEvent(const std::string& msg) {
     try {
+        const wchar_t* logPath = L"C:\\ProgramData\\FlipperLogin\\provider.log";
+        const wchar_t* oldLogPath = L"C:\\ProgramData\\FlipperLogin\\provider.log.old";
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (GetFileAttributesExW(logPath, GetFileExInfoStandard, &fad) &&
+            (fad.nFileSizeHigh > 0 || fad.nFileSizeLow > 512 * 1024)) {
+            MoveFileExW(logPath, oldLogPath, MOVEFILE_REPLACE_EXISTING);
+        }
+
         SYSTEMTIME st{};
         GetLocalTime(&st);
         char ts[32]{};
         sprintf_s(ts, "%04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-        std::ofstream ofs(L"C:\\ProgramData\\FlipperLogin\\provider.log", std::ios::app);
+        std::ofstream ofs(logPath, std::ios::app);
         if (ofs.is_open()) {
             ofs << "[" << ts << "] " << msg << "\n";
         }
@@ -115,9 +123,11 @@ HRESULT FlipperCredential::Initialize(
 
     if (_config.mode == "two_factor") {
         std::wstring secretName = (_config.credentialType == "pin") ? L"Windows PIN" : L"Windows password";
-        _statusText = L"Enter your " + secretName + L", then click Submit and press OK on " + _config.primaryDeviceName + L".";
+        _statusText = L"Enter your " + secretName + L", then click Unlock and press OK on " + _config.primaryDeviceName + L".";
+    } else if (!FindFidoHidDevicePath().empty()) {
+        _statusText = L"Flipper Zero detected — click Unlock and press OK on " + _config.primaryDeviceName + L".";
     } else {
-        _statusText = L"Plug in " + _config.primaryDeviceName + L" (Apps → USB → U2F), click Submit, and press OK.";
+        _statusText = L"Plug in " + _config.primaryDeviceName + L" (Apps → USB → U2F), click Unlock, and press OK.";
     }
     return S_OK;
 }
@@ -163,8 +173,14 @@ IFACEMETHODIMP FlipperCredential::UnAdvise() {
 }
 
 IFACEMETHODIMP FlipperCredential::SetSelected(BOOL* pbAutoLogon) {
-    if (pbAutoLogon) *pbAutoLogon = FALSE;
     if (_cancelEvent) ResetEvent(_cancelEvent);
+    if (pbAutoLogon) {
+        bool canAutoPrompt = _config.autoPromptU2f
+            && _config.mode != "two_factor"
+            && (_cpus == CPUS_LOGON || _cpus == CPUS_UNLOCK_WORKSTATION)
+            && !FindFidoHidDevicePath().empty();
+        *pbAutoLogon = canAutoPrompt ? TRUE : FALSE;
+    }
     return S_OK;
 }
 
@@ -183,7 +199,7 @@ IFACEMETHODIMP FlipperCredential::GetFieldState(
 
     switch (dwFieldID) {
         case FFI_TILEIMAGE:
-            *pcpfs = CPFS_HIDDEN;
+            *pcpfs = CPFS_DISPLAY_IN_BOTH;
             return S_OK;
         case FFI_LABEL:
             *pcpfs = CPFS_DISPLAY_IN_BOTH;
@@ -225,10 +241,52 @@ IFACEMETHODIMP FlipperCredential::GetStringValue(DWORD dwFieldID, PWSTR* ppwsz) 
     }
 }
 
-IFACEMETHODIMP FlipperCredential::GetBitmapValue(DWORD, HBITMAP* phbmp) {
+IFACEMETHODIMP FlipperCredential::GetBitmapValue(DWORD dwFieldID, HBITMAP* phbmp) {
     if (!phbmp) return E_POINTER;
     *phbmp = nullptr;
-    return E_NOTIMPL;
+    if (dwFieldID != FFI_TILEIMAGE) return E_INVALIDARG;
+
+    // Create a clean 128x128 32-bpp Flipper Orange (#FF8200) tile bitmap
+    const int size = 128;
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = size;
+    bmi.bmiHeader.biHeight = -size;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    void* bits = nullptr;
+    HBITMAP hBmp = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!hBmp || !bits) return E_OUTOFMEMORY;
+
+    auto* px = static_cast<uint32_t*>(bits);
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            // Flipper Orange background (0xAARRGGBB)
+            uint32_t color = 0xFFFF8200;
+            // White centered rounded badge + keyhole accent
+            int dx = x - 64;
+            int dy = y - 64;
+            if (x >= 26 && x <= 102 && y >= 36 && y <= 92) {
+                if (x < 32 || x > 96 || y < 42 || y > 86) {
+                    color = 0xFFFFFFFF;
+                } else {
+                    color = 0xFF1A1E26;
+                }
+            }
+            if ((dx + 10) * (dx + 10) + (dy - 2) * (dy - 2) <= 64) {
+                color = 0xFFFF8200;
+            }
+            if ((dx - 22) * (dx - 22) + (dy) * (dy) <= 49) {
+                color = 0xFFFFFFFF;
+            }
+            px[y * size + x] = color;
+        }
+    }
+
+    *phbmp = hBmp;
+    return S_OK;
 }
 
 IFACEMETHODIMP FlipperCredential::GetCheckboxValue(DWORD, BOOL*, PWSTR*) { return E_NOTIMPL; }

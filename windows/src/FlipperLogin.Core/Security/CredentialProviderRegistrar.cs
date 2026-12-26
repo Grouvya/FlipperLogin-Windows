@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using FlipperLogin.Core.Models;
 using Microsoft.Win32;
+using Windows.ApplicationModel;
 
 namespace FlipperLogin.Core.Security;
 
@@ -20,6 +22,21 @@ public static class CredentialProviderRegistrar
         @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
     private const string RunValueName = "FlipperLogin";
+    private const string StartupTaskId = "FlipperLoginTrayTask";
+
+    public static bool IsRunningAsMsix()
+    {
+        try
+        {
+            uint len = 0;
+            int rc = GetCurrentPackageFullName(ref len, null);
+            return rc != 15700; // APPMODEL_ERROR_NO_PACKAGE
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public static string SystemDllPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "FlipperCredentialProvider.dll");
@@ -111,6 +128,12 @@ public static class CredentialProviderRegistrar
         {
             UnregisterFilterOnly();
         }
+
+        if (!File.Exists(SystemDllPath) || !IsCredentialProviderRegistered())
+        {
+            throw new InvalidOperationException(
+                "Credential Provider registration could not be verified in System32/HKLM.");
+        }
     }
 
     public static void UnregisterFilterOnly()
@@ -138,6 +161,19 @@ public static class CredentialProviderRegistrar
 
     public static bool GetStartWithWindows()
     {
+        if (IsRunningAsMsix())
+        {
+            try
+            {
+                var task = StartupTask.GetAsync(StartupTaskId).AsTask().GetAwaiter().GetResult();
+                return task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunRegKey);
@@ -151,6 +187,23 @@ public static class CredentialProviderRegistrar
 
     public static void SetStartWithWindows(bool enabled, string exePath)
     {
+        if (IsRunningAsMsix())
+        {
+            try
+            {
+                var task = StartupTask.GetAsync(StartupTaskId).AsTask().GetAwaiter().GetResult();
+                if (enabled)
+                    task.RequestEnableAsync().AsTask().GetAwaiter().GetResult();
+                else
+                    task.Disable();
+                return;
+            }
+            catch
+            {
+                // Fall through to registry fallback if StartupTask is unavailable
+            }
+        }
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunRegKey, writable: true);
@@ -167,6 +220,9 @@ public static class CredentialProviderRegistrar
             // Ignore when registry write is restricted
         }
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, char[]? packageFullName);
 
     private static void RegisterComClass(string clsid, string description, string dllPath)
     {

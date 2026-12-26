@@ -90,6 +90,26 @@ bool ExtractJsonBool(const std::string& json, const std::string& key, bool& outV
     return false;
 }
 
+bool ExtractJsonUInt(const std::string& json, const std::string& key, uint32_t& outVal) {
+    std::string needle = "\"" + key + "\"";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) return false;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return false;
+    pos++;
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\r' || json[pos] == '\n'))
+        pos++;
+    if (pos >= json.size() || !isdigit(static_cast<unsigned char>(json[pos])))
+        return false;
+    uint64_t acc = 0;
+    while (pos < json.size() && isdigit(static_cast<unsigned char>(json[pos]))) {
+        acc = acc * 10 + static_cast<uint64_t>(json[pos] - '0');
+        pos++;
+    }
+    outVal = static_cast<uint32_t>(acc);
+    return true;
+}
+
 std::wstring SanitizeUsername(const std::wstring& username) {
     std::wstring res;
     for (wchar_t c : username) {
@@ -154,6 +174,7 @@ bool LoadSystemConfig(SystemConfig& outConfig) {
     ExtractJsonBool(json, "enable_logon", outConfig.enableLogon);
     ExtractJsonBool(json, "enable_unlock", outConfig.enableUnlock);
     ExtractJsonBool(json, "enable_uac", outConfig.enableUac);
+    ExtractJsonBool(json, "auto_prompt_u2f", outConfig.autoPromptU2f);
     if (ExtractJsonString(json, "primary_device_name", strVal)) outConfig.primaryDeviceName = Utf8ToWide(strVal);
     if (ExtractJsonString(json, "target_username", strVal)) outConfig.targetUsername = Utf8ToWide(strVal);
     if (ExtractJsonString(json, "target_domain", strVal)) outConfig.targetDomain = Utf8ToWide(strVal);
@@ -189,6 +210,7 @@ bool LoadUserKeys(const std::wstring& username, std::vector<RegisteredKey>& outK
         ExtractJsonString(obj, "label", rec.label);
         ExtractJsonString(obj, "key_handle", khB64);
         ExtractJsonString(obj, "public_key", pkB64);
+        ExtractJsonUInt(obj, "counter", rec.counter);
 
         if (!targetUserUtf8.empty() && !EqualsIgnoreCase(rec.username, targetUserUtf8))
             continue;
