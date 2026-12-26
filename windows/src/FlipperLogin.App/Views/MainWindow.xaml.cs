@@ -165,6 +165,7 @@ public partial class MainWindow : Window
             {
                 UpdateHeroCard(snap);
             }
+            UpdateReadinessChecklist(snap);
             UpdateBleStatusUi(snap.Settings);
         }
         catch
@@ -248,6 +249,7 @@ public partial class MainWindow : Window
             StartWithWindowsToggle.IsChecked = snap.Settings.StartWithWindows;
 
             _tray.UpdateStatus(snap.Flipper, notifyOnChange: false);
+            UpdateReadinessChecklist(snap);
             SetDirty(false);
         }
         finally
@@ -302,6 +304,32 @@ public partial class MainWindow : Window
 
         RegisterBtn.IsEnabled = f.IsU2fReady;
         TestLoginBtn.IsEnabled = f.IsU2fReady && snap.Keys.Count > 0;
+    }
+
+    private void UpdateReadinessChecklist(SystemSnapshot snap)
+    {
+        bool s1 = snap.Flipper.IsU2fReady;
+        bool s2 = snap.Keys.Count > 0;
+        bool s3 = snap.HasStoredPassword || snap.AuthConfig.ParsedMode == AuthMode.TwoFactor;
+        bool s4 = snap.ProviderRegistered && (snap.AuthConfig.EnableLogon || snap.AuthConfig.EnableUnlock);
+
+        if (s1 && s2 && s3 && s4)
+        {
+            ReadinessCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ReadinessCard.Visibility = Visibility.Visible;
+        SetStepState(StepU2fText, s1, "Open Apps → USB → U2F");
+        SetStepState(StepKeyText, s2, "Register Flipper Key");
+        SetStepState(StepCredText, s3, snap.AuthConfig.ParsedMode == AuthMode.TwoFactor ? "2FA Mode (No Vault Needed)" : "Link Password / PIN");
+        SetStepState(StepEnableText, s4, "Enable & Apply Windows Login");
+    }
+
+    private static void SetStepState(TextBlock tb, bool done, string label)
+    {
+        tb.Text = (done ? "✓ " : "○ ") + label;
+        tb.SetResourceReference(ForegroundProperty, done ? "ReadyGreenBrush" : "TextSecondaryBrush");
     }
 
     private void RenderKeysList(SystemSnapshot snap)

@@ -35,26 +35,26 @@
 
 ### Native Windows Experience
 - **No Custom Flipper Firmware Needed**: Works out of the box with stock Flipper Zero firmware using its built-in **Apps → USB → U2F** application.
-- **Live Flipper Zero USB & HID Detection**: Automatically detects whether your Flipper Zero is disconnected, connected in Normal USB mode (`0483:5740`, with inline `Apps → USB → U2F` guidance), DFU mode (`0483:DF11`), or ready in FIDO U2F HID mode (`0483:5741`).
-- **WPF Desktop App + System Tray Companion**: Live Green / Orange / Gray tray status icon, quick actions (`Open`, `Test Login`, `Lock Screen Now`, `Lock Screen on Unplug`), desktop notifications, and **System / Light / Dark** appearance switching.
-- **Start with Windows**: Optional tray autostart (`--tray`) on Windows sign-in.
+- **Instant Event-Driven USB & HID Detection (`WM_DEVICECHANGE`)**: Automatically detects whether your Flipper Zero is disconnected, in Normal USB mode (`0483:5740`, with inline `Apps → USB → U2F` guidance and **Open via USB** CLI button), DFU mode (`0483:DF11`), or ready in FIDO U2F HID mode (`0483:5741`).
+- **Quick Setup Checklist**: Guides new users through U2F mode, key registration, credential linking, and enabling Windows Login.
+- **WPF Desktop App + System Tray Companion**: Live Green / Orange / Gray tray status icon, quick actions, unplug countdown notifications, **System / Light / Dark** themes, and **Start with Windows** (including MSIX `StartupTask`).
 
 ### Flexible & Cryptographically Secure Login
-- **Real FIDO U2F Cryptography**: Uses challenge-response ECDSA P-256 SHA-256 signatures over Win32 HID (`CTAPHID` + `U2F v1.2`). Only public keys are stored in `C:\ProgramData\FlipperLogin\keys.json`; your private key never leaves your Flipper Zero.
-- **DPAPI LocalMachine Vault**: Windows Password or Windows Hello PIN is encrypted with `DPAPI LocalMachine` under `C:\ProgramData\FlipperLogin\vault\` with `SYSTEM` + `Administrators`-only NTFS ACLs.
-- **Three Authentication Modes**:
+- **Real FIDO U2F Cryptography**: Uses ECDSA P-256 SHA-256 challenge-response signatures over Win32 HID (`CTAPHID` + `U2F v1.2`) with **U2F signature counter rollback detection**.
+- **DPAPI LocalMachine Vault**: Windows Password or Windows Hello PIN is encrypted locally using **Windows DPAPI (`LocalMachine`)** under `C:\ProgramData\FlipperLogin\vault\` with `SYSTEM` + `Administrators`-only NTFS ACLs.
+- **Three Authentication Modes + One-Step Unlock**:
   - **Passwordless (Fallback)**: Press OK on Flipper Zero to sign in; standard Windows Password/PIN remains available.
   - **Flipper Only (Standalone)**: Hides standard Password/PIN tiles on the Lock Screen (Safe Mode always bypasses the filter).
-  - **Two-Factor (2FA)**: Requires your Windows password AND pressing OK on Flipper Zero (no stored password required).
-- **Per-Surface Integration**:
-  - **Windows Sign-in Screen (`Logon`)**
-  - **Windows Lock Screen (`Win+L Unlock`)**
-  - **Admin Elevation Prompts (`UAC / CredUI`)**
-- **Debounced Lock Screen on Unplug**: Automatically locks Windows 2.5 seconds after unplugging your Flipper Zero (debounced so switching between Normal USB and U2F mode never false-locks, and session-lock aware).
+  - **Two-Factor (2FA)**: Enter your Windows password AND press OK on Flipper Zero (no stored password required).
+  - **One-Step Unlock (Auto-Prompt U2F)**: Automatically starts U2F verification on the Lock Screen when Flipper Zero is already in U2F mode, with live `CredentialsChanged` refresh.
+- **Smart Lock-on-Unplug & BLE Proximity**:
+  - Configurable unplug grace period (`1.5s`–`10s` debounced), session-lock awareness, and optional **Pause in Presentation Mode**.
+  - Optional **Bluetooth LE Proximity Keep-Unlocked** with device MAC binding and Near/Medium/Far RSSI sensitivity.
+- **Key Management & Backups**: Rename keys, view usage counts and last-used timestamps, automatic pre-write backups in `C:\ProgramData\FlipperLogin\backups`, and Export/Import backup bundles.
 
 ### Lockout Protection & Recovery
 - **Safe Mode Bypass**: `FlipperProviderFilter` automatically disables itself in Windows Safe Mode (`SM_CLEANBOOT != 0`).
-- **Built-In Live Cryptographic Test**: Test your Flipper Zero U2F authentication directly inside the app before locking your PC.
+- **Built-In Live Cryptographic Test & Rotating Audit Log**: Test U2F auth in-app and inspect or clear `provider.log` (auto-rotated at 512 KB).
 - **One-Click & Emergency Recovery**: Restore default Windows login from the app menu or via:
   ```powershell
   powershell -ExecutionPolicy Bypass -File "C:\Program Files\Flipper Login\scripts\emergency_restore.ps1"
@@ -64,15 +64,13 @@
 
 ## Installation
 
-### Option 1: Windows Installer (Recommended)
-Download `FlipperLogin-Setup-1.2.3-x64.exe` from [GitHub Releases](https://github.com/Grouvya/FlipperLogin-Windows/releases) and run it as Administrator.
+### Option 1: Windows Installer or MSIX
+Download `FlipperLogin-Setup-1.2.3-x64.exe` (self-contained `.NET` runtime included) from [GitHub Releases](https://github.com/Grouvya/FlipperLogin-Windows/releases) and run it as Administrator, or build the MSIX package with `.\windows\scripts\build_msix.ps1`.
 
 ### Option 2: Build from Source
-Requires **.NET 8+ / 11 SDK** and **Visual Studio 2022 C++ Build Tools** (plus optional **Inno Setup 6/7** for the `.exe` installer):
+Requires **.NET 11 SDK** and **Visual Studio 2022 C++ Build Tools** (plus optional **Inno Setup 6/7** for `.exe` or **Windows SDK** `makeappx.exe` for `.msix`):
 
 ```powershell
 cd windows
 .\build_windows.ps1
 ```
-
-Outputs are written to `windows\dist\app\FlipperLogin.exe`, `windows\dist\native\FlipperCredentialProvider.dll`, and `windows\dist\FlipperLogin-Setup-1.2.3-x64.exe`.

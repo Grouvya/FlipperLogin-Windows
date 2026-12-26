@@ -143,6 +143,21 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Compact Setup Readiness Checklist (auto-hides once all 4 steps are complete) -->
+                <Border x:Name="ReadinessCard" CornerRadius="12" Padding="14,12" Margin="0,0,0,18"
+                        Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Quick Setup Checklist" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                        <WrapPanel>
+                            <TextBlock x:Name="StepU2fText" Text="○ Open Apps → USB → U2F" FontSize="12" Margin="0,2,16,2"/>
+                            <TextBlock x:Name="StepKeyText" Text="○ Register Flipper Key" FontSize="12" Margin="0,2,16,2"/>
+                            <TextBlock x:Name="StepCredText" Text="○ Link Password / PIN" FontSize="12" Margin="0,2,16,2"/>
+                            <TextBlock x:Name="StepEnableText" Text="○ Enable &amp; Apply Windows Login" FontSize="12" Margin="0,2,0,2"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- Section 1: Registered Flipper Zero Keys -->
                 <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
