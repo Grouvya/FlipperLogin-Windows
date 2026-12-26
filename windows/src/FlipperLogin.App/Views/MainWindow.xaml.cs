@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -926,15 +928,65 @@ public partial class MainWindow : Window
                 Version.TryParse(AppConstants.AppVersion, out var currentVer) &&
                 latestVer > currentVer)
             {
+                string? exeUrl = null;
+                string? exeName = null;
+                string? sumsUrl = null;
+                if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assets.EnumerateArray())
+                    {
+                        string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? "") : "";
+                        string dl = asset.TryGetProperty("browser_download_url", out var d) ? (d.GetString() ?? "") : "";
+                        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(dl))
+                        {
+                            exeUrl = dl;
+                            exeName = name;
+                        }
+                        else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(dl))
+                        {
+                            sumsUrl = dl;
+                        }
+                    }
+                }
+
+                string prompt = exeUrl is not null
+                    ? $"A newer version ({tag}) is available! You are running v{AppConstants.AppVersion}.\n\nDownload, verify SHA-256, and launch the installer now?"
+                    : $"A newer version ({tag}) is available! You are running v{AppConstants.AppVersion}.\n\nOpen the GitHub Releases page?";
+
                 var res = System.Windows.MessageBox.Show(
-                    $"A newer version ({tag}) is available! You are running v{AppConstants.AppVersion}.\n\nOpen the GitHub Releases page?",
+                    prompt,
                     "Update Available",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information);
-                if (res == MessageBoxResult.Yes)
+                if (res != MessageBoxResult.Yes) return;
+
+                if (exeUrl is null || exeName is null)
                 {
                     Process.Start(new ProcessStartInfo(htmlUrl) { UseShellExecute = true });
+                    return;
                 }
+
+                string destPath = Path.Combine(Path.GetTempPath(), exeName);
+                byte[] installerBytes = await http.GetByteArrayAsync(exeUrl);
+                if (sumsUrl is not null)
+                {
+                    string sumsText = await http.GetStringAsync(sumsUrl);
+                    string actualHash = Convert.ToHexString(SHA256.HashData(installerBytes)).ToLowerInvariant();
+                    string? expectedHash = sumsText
+                        .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(line => line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                        .FirstOrDefault(parts => parts.Length >= 2 && parts[^1].Equals(exeName, StringComparison.OrdinalIgnoreCase))
+                        ?[0].ToLowerInvariant();
+
+                    if (!string.IsNullOrEmpty(expectedHash) && !string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException($"SHA-256 verification failed for {exeName}. Expected {expectedHash}, got {actualHash}.");
+                    }
+                }
+
+                await File.WriteAllBytesAsync(destPath, installerBytes);
+                Process.Start(new ProcessStartInfo(destPath) { UseShellExecute = true });
+                QuitApplication();
             }
             else
             {

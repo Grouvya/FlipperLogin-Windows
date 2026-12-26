@@ -26,7 +26,7 @@ if (-not $signTool) {
 $winRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $distApp = Join-Path $winRoot "dist\app"
 $iss = Join-Path $winRoot "installer\FlipperLogin.iss"
-$setupExe = Join-Path $winRoot "dist\FlipperLogin-Setup-1.2.4-x64.exe"
+$setupExe = Join-Path $winRoot "dist\FlipperLogin-Setup-1.2.5-x64.exe"
 
 function Invoke-CodeSign([string]$TargetPath) {
     $args = @("sign", "/fd", "SHA256", "/tr", $TimestampUrl, "/td", "SHA256")

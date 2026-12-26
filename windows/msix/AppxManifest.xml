@@ -10,7 +10,7 @@
   <Identity
     Name="Grouvya.FlipperZeroLogin"
     Publisher="CN=BE024639-01CB-457F-9A1F-38111A283733"
-    Version="1.2.4.0"
+    Version="1.2.5.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

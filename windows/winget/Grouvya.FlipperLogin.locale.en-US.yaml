@@ -1,0 +1,19 @@
+PackageIdentifier: Grouvya.FlipperLogin
+PackageVersion: 1.2.5
+PackageLocale: en-US
+Publisher: Grouvya
+PublisherUrl: https://github.com/Grouvya/FlipperLogin-Windows
+PublisherSupportUrl: https://github.com/Grouvya/FlipperLogin-Windows/issues
+PackageName: Flipper Login
+PackageUrl: https://github.com/Grouvya/FlipperLogin-Windows
+License: MIT
+LicenseUrl: https://github.com/Grouvya/FlipperLogin-Windows/blob/main/LICENSE
+ShortDescription: Log in to Windows 10/11 by pressing OK on your Flipper Zero via FIDO U2F.
+Tags:
+  - flipper-zero
+  - fido
+  - u2f
+  - windows-login
+  - security
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

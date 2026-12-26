@@ -4,7 +4,7 @@ namespace FlipperLogin.Core.Models;
 
 public static class AppConstants
 {
-    public const string AppVersion = "1.2.4";
+    public const string AppVersion = "1.2.5";
     public const string AppName = "Flipper Login";
     public const string U2fAppId = "windows://flipper-login";
 

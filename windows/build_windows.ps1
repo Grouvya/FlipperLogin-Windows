@@ -166,7 +166,7 @@ if (-not $SkipInstaller) {
         if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup compilation failed (exit code $LASTEXITCODE)."
         }
-        $setupExe = Join-Path $winRoot "dist\FlipperLogin-Setup-1.2.4-x64.exe"
+        $setupExe = Join-Path $winRoot "dist\FlipperLogin-Setup-1.2.5-x64.exe"
         if ($signEnabled -and (Test-Path $setupExe)) {
             Write-Host "  Signing installer: $setupExe" -ForegroundColor Cyan
             Invoke-CodeSign $setupExe

@@ -1,0 +1,12 @@
+PackageIdentifier: Grouvya.FlipperLogin
+PackageVersion: 1.2.5
+InstallerType: inno
+Scope: machine
+UpgradeBehavior: install
+Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Grouvya/FlipperLogin-Windows/releases/download/v1.2.5/FlipperLogin-Setup-1.2.5-x64.exe
+    InstallerSha256: F1115B691C18C778CDC2B6B67F6160E5D28A6FCEB8949C50243D35B00E37E414
+ManifestType: installer
+ManifestVersion: 1.6.0

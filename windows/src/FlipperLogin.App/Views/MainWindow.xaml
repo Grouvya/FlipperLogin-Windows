@@ -81,11 +81,11 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                            <TextBlock Text="Administrator Privileges Recommended" FontWeight="Bold" FontSize="13"/>
-                            <TextBlock Text="Windows 10/11 requires Administrator mode to talk directly to FIDO U2F HID devices and configure Windows Lock Screen login."
+                            <TextBlock Text="{DynamicResource StrAdminNoticeTitle}" FontWeight="Bold" FontSize="13"/>
+                            <TextBlock Text="{DynamicResource StrAdminNoticeBody}"
                                        TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Content="Restart as Admin" Style="{DynamicResource FlipperAccentButton}"
+                        <Button Grid.Column="1" Content="{DynamicResource StrRestartAsAdmin}" Style="{DynamicResource FlipperAccentButton}"
                                 VerticalAlignment="Center" Click="ElevateBtn_Click"/>
                     </Grid>
                 </Border>
@@ -166,15 +166,15 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="1. Registered Flipper Zero Keys" FontSize="15" FontWeight="Bold"/>
-                        <TextBlock Text="Only public keys are stored on Windows. Your private cryptographic key never leaves the Flipper Zero."
+                        <TextBlock Text="{DynamicResource StrSectionKeysTitle}" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="{DynamicResource StrSectionKeysSubtitle}"
                                    TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="TestLoginBtn" Content="Test Login" Style="{DynamicResource SecondaryButton}"
+                        <Button x:Name="TestLoginBtn" Content="{DynamicResource StrTestLoginBtn}" Style="{DynamicResource SecondaryButton}"
                                 Margin="0,0,8,0" Click="TestLoginBtn_Click"/>
-                        <Button x:Name="RegisterBtn" Content="Register Flipper" Style="{DynamicResource FlipperAccentButton}"
+                        <Button x:Name="RegisterBtn" Content="{DynamicResource StrRegisterBtn}" Style="{DynamicResource FlipperAccentButton}"
                                 Click="RegisterBtn_Click"/>
                     </StackPanel>
                 </Grid>
@@ -186,8 +186,8 @@
 
                 <!-- Section 2: Windows Login Integration -->
                 <StackPanel Margin="0,0,0,10">
-                    <TextBlock Text="2. Windows Login Integration" FontSize="15" FontWeight="Bold"/>
-                    <TextBlock Text="Choose where pressing OK on your Flipper Zero can sign you into Windows."
+                    <TextBlock Text="{DynamicResource StrSectionIntegrationTitle}" FontSize="15" FontWeight="Bold"/>
+                    <TextBlock Text="{DynamicResource StrSectionIntegrationSubtitle}"
                                FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
                 </StackPanel>
 
@@ -428,11 +428,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="You have unsaved Windows Login changes." VerticalAlignment="Center"
+                <TextBlock Text="{DynamicResource StrUnsavedChanges}" VerticalAlignment="Center"
                            FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="Discard" Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0" Click="DiscardBtn_Click"/>
-                    <Button Content="Apply Changes" Style="{DynamicResource FlipperAccentButton}" Click="ApplyBtn_Click"/>
+                    <Button Content="{DynamicResource StrDiscard}" Style="{DynamicResource SecondaryButton}" Margin="0,0,10,0" Click="DiscardBtn_Click"/>
+                    <Button Content="{DynamicResource StrApplyChanges}" Style="{DynamicResource FlipperAccentButton}" Click="ApplyBtn_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
