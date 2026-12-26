@@ -26,7 +26,7 @@ cd windows
 .\build_windows.ps1
 ```
 
-Outputs are written to `windows\dist\app\FlipperLogin.exe`, `windows\dist\native\FlipperCredentialProvider.dll`, and `windows\dist\FlipperLogin-Setup-1.2.3-x64.exe`.
+Outputs are written to `windows\dist\app\FlipperLogin.exe`, `windows\dist\native\FlipperCredentialProvider.dll`, and `windows\dist\FlipperLogin-Setup-1.2.4-x64.exe`.
 
 ## Emergency Recovery
 

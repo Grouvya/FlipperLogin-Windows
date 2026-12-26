@@ -8,7 +8,7 @@ param(
     [string]$PackageName = "",
     [string]$Publisher = "",
     [string]$PublisherDisplayName = "",
-    [string]$Version = "1.2.3.0"
+    [string]$Version = "1.2.4.0"
 )
 
 $ErrorActionPreference = "Stop"

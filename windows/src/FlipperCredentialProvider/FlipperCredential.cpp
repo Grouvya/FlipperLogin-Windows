@@ -42,6 +42,17 @@ void LogProviderEvent(const std::string& msg) {
         if (ofs.is_open()) {
             ofs << "[" << ts << "] " << msg << "\n";
         }
+
+        HANDLE hEvt = RegisterEventSourceW(nullptr, L"FlipperLogin");
+        if (hEvt) {
+            std::wstring wmsg = Utf8ToWide(msg);
+            LPCWSTR strings[1] = { wmsg.c_str() };
+            WORD evtType = (msg.find("failed") != std::string::npos || msg.find("warning") != std::string::npos)
+                ? EVENTLOG_WARNING_TYPE
+                : EVENTLOG_INFORMATION_TYPE;
+            ReportEventW(hEvt, evtType, 0, 1001, nullptr, 1, 0, strings, nullptr);
+            DeregisterEventSource(hEvt);
+        }
     } catch (...) {}
 }
 

@@ -231,6 +231,8 @@ public partial class MainWindow : Window
             SelectDebounceCombo(snap.Settings.UnplugDebounceMs);
 
             PauseInPresentationToggle.IsChecked = snap.Settings.PauseLockInPresentation;
+            QuickLockHotkeyToggle.IsChecked = snap.Settings.QuickLockHotkeyEnabled;
+            UpdateQuickLockHotkey(snap.Settings.QuickLockHotkeyEnabled);
             BleProximityToggle.IsChecked = snap.Settings.EnableBleProximity;
             _bleProximity.RssiThreshold = (short)snap.Settings.BleRssiThreshold;
             _bleProximity.TargetBluetoothAddress = snap.Settings.BleDeviceAddress;
@@ -747,6 +749,16 @@ public partial class MainWindow : Window
         ConfigStore.SaveUserSettings(settings);
     }
 
+    private void QuickLockHotkeyToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressUiEvents) return;
+        bool enabled = QuickLockHotkeyToggle.IsChecked == true;
+        UpdateQuickLockHotkey(enabled);
+        var settings = ConfigStore.LoadUserSettings();
+        settings.QuickLockHotkeyEnabled = enabled;
+        ConfigStore.SaveUserSettings(settings);
+    }
+
     private void BleRssiCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressUiEvents) return;
@@ -1002,6 +1014,14 @@ public partial class MainWindow : Window
     }
 
     private const int WM_DEVICECHANGE = 0x0219;
+    private const int WM_HOTKEY = 0x0312;
+    private const int HOTKEY_LOCK_ID = 0x464C; // "FL"
+    private const uint MOD_ALT = 0x0001;
+    private const uint MOD_CONTROL = 0x0002;
+    private const uint MOD_SHIFT = 0x0004;
+    private const uint MOD_NOREPEAT = 0x4000;
+    private const uint VK_L = 0x4C;
+    private bool _hotkeyRegistered;
     private const int DBT_DEVICEARRIVAL = 0x8000;
     private const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
     private const int DBT_DEVNODES_CHANGED = 0x0007;
@@ -1020,10 +1040,12 @@ public partial class MainWindow : Window
 
         _usbNotifyHandle = RegisterInterfaceNotification(helper.Handle, GUID_DEVINTERFACE_USB_DEVICE);
         _hidNotifyHandle = RegisterInterfaceNotification(helper.Handle, GUID_DEVINTERFACE_HID);
+        UpdateQuickLockHotkey(_snapshot?.Settings.QuickLockHotkeyEnabled ?? false);
     }
 
     private void UnregisterUsbNotifications()
     {
+        UpdateQuickLockHotkey(false);
         _hwndSource?.RemoveHook(WndProc);
         _hwndSource = null;
 
@@ -1059,8 +1081,35 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateQuickLockHotkey(bool enabled)
+    {
+        var helper = new WindowInteropHelper(this);
+        if (helper.Handle == IntPtr.Zero) return;
+
+        if (_hotkeyRegistered)
+        {
+            UnregisterHotKey(helper.Handle, HOTKEY_LOCK_ID);
+            _hotkeyRegistered = false;
+        }
+
+        if (enabled)
+        {
+            _hotkeyRegistered = RegisterHotKey(
+                helper.Handle,
+                HOTKEY_LOCK_ID,
+                MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
+                VK_L);
+        }
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_LOCK_ID)
+        {
+            UnplugLockMonitor.TriggerLockScreenNow();
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (msg == WM_DEVICECHANGE)
         {
             int evt = wParam.ToInt32();
@@ -1087,4 +1136,10 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterDeviceNotification(IntPtr handle);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 }

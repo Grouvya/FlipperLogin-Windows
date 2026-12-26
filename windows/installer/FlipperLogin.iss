@@ -1,6 +1,6 @@
 ; Inno Setup 7 script for Flipper Login for Windows
 #define MyAppName "Flipper Login"
-#define MyAppVersion "1.2.3"
+#define MyAppVersion "1.2.4"
 #define MyAppPublisher "Grouvya"
 #define MyAppURL "https://github.com/Grouvya/FlipperLogin"
 #define MyAppExeName "FlipperLogin.exe"

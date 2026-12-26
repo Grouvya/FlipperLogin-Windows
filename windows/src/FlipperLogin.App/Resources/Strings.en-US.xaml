@@ -1,0 +1,10 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="StrAppTitle">Flipper Login</sys:String>
+    <sys:String x:Key="StrQuickSetupTitle">Quick Setup Checklist</sys:String>
+    <sys:String x:Key="StrSectionKeysTitle">1. Registered Flipper Zero Keys</sys:String>
+    <sys:String x:Key="StrSectionIntegrationTitle">2. Windows Login Integration</sys:String>
+    <sys:String x:Key="StrQuickLockHotkeyTitle">Global Quick-Lock Hotkey (Ctrl+Alt+Shift+L)</sys:String>
+    <sys:String x:Key="StrQuickLockHotkeySubtitle">Lock Windows immediately from anywhere using Ctrl+Alt+Shift+L.</sys:String>
+</ResourceDictionary>

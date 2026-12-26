@@ -320,6 +320,23 @@
 
                         <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
 
+                        <!-- Global Quick-Lock Hotkey -->
+                        <Grid Margin="16,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource StrQuickLockHotkeyTitle}" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="{DynamicResource StrQuickLockHotkeySubtitle}"
+                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" x:Name="QuickLockHotkeyToggle" Style="{DynamicResource FlipperToggleSwitch}"
+                                      Checked="QuickLockHotkeyToggle_Changed" Unchecked="QuickLockHotkeyToggle_Changed"/>
+                        </Grid>
+
+                        <Separator Background="{DynamicResource DividerBrush}" Margin="0"/>
+
                         <!-- Windows Sign-in Screen (Logon) -->
                         <Grid Margin="16,14">
                             <Grid.ColumnDefinitions>

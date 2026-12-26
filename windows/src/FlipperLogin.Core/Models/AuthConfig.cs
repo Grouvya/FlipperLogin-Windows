@@ -4,7 +4,7 @@ namespace FlipperLogin.Core.Models;
 
 public static class AppConstants
 {
-    public const string AppVersion = "1.2.3";
+    public const string AppVersion = "1.2.4";
     public const string AppName = "Flipper Login";
     public const string U2fAppId = "windows://flipper-login";
 
@@ -128,6 +128,9 @@ public sealed class UserSettings
     [JsonPropertyName("ble_rssi_threshold")]
     public int BleRssiThreshold { get; set; } = -78;
 
+    [JsonPropertyName("quick_lock_hotkey_enabled")]
+    public bool QuickLockHotkeyEnabled { get; set; } = false;
+
     [JsonPropertyName("poll_interval")]
     public int PollInterval { get; set; } = 2;
 
@@ -143,6 +146,7 @@ public sealed class UserSettings
         EnableBleProximity = EnableBleProximity,
         BleDeviceAddress = BleDeviceAddress,
         BleRssiThreshold = Math.Clamp(BleRssiThreshold, -95, -40),
+        QuickLockHotkeyEnabled = QuickLockHotkeyEnabled,
         PollInterval = Math.Clamp(PollInterval, 1, 10)
     };
 }
